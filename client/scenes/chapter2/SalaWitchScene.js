@@ -1,7 +1,7 @@
 import BaseRoomScene from "../chapter1/BaseRoomScene";
 import WitchBoss from "../../characters/WitchBoss";
 import { addServicePanel } from "../../objects/ServicePanel";
-import { witchBattle, WITCH_ENTRY_SCRIPT, WITCH_VICTORY_SCRIPT, wireWitchStatus } from "./HallScene";
+import { witchBattle, witchTarget, WITCH_ENTRY_SCRIPT, WITCH_VICTORY_SCRIPT, wireWitchStatus } from "./HallScene";
 import Effects from "../../ui/Effects";
 
 // Capítulo 2: sala da WITCH, a boss FINAL do capítulo (a LEO virou pré-boss).
@@ -58,15 +58,7 @@ export default class SalaWitchScene extends BaseRoomScene {
         this.witch = new WitchBoss(this, WITCH_POS.x, WITCH_POS.y);
         wireWitchStatus(this, this.witch);
 
-        // Alvo do [R] só com ela sem fôlego: fora disso, o modo nem a mostra.
-        this.registerReprogrammable({
-            sprite: this.witch.sprite,
-            w: 90,
-            h: 130,
-            label: "WITCH",
-            isAvailable: () => this.witch.state === "tired",
-            onReprogram: () => this.startBattle()
-        });
+        this.registerReprogrammable(witchTarget(this.witch, () => this.startBattle()));
 
         addServicePanel(this, {
             x: 110, y: 610, prompt: "[E] VOLTAR AOS TESTES", label: "LAB", color: 0x4ad6ff,

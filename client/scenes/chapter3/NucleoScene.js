@@ -3,14 +3,13 @@ import BaseRoomScene from "../chapter1/BaseRoomScene";
 import SaveComputer from "../../objects/SaveComputer";
 import EniacBoss from "../../characters/EniacBoss";
 import WitchBoss from "../../characters/WitchBoss";
+import AdaBoss from "../../characters/AdaBoss";
 import Effects from "../../ui/Effects";
 import Sfx from "../../ui/Sfx";
 import { ADA_PATTERN_DURATIONS } from "./AdaFight";
 import { apiFetch } from "../../state/api";
 import { save as saveProgress } from "../../state/progress";
 import nucleoBg from "../../assets/images/nucleo/nucleo_bg.png";
-import idleUrl from "../../assets/sprites/boss/ada/idle.png";
-import defeatUrl from "../../assets/sprites/boss/ada/defeat.png";
 import catracaUrl from "../../assets/images/recepcao/props/catraca_fechada.png";
 import plantaUrl from "../../assets/images/jardim/props/planta_samambaia_seca.png";
 
@@ -29,7 +28,14 @@ import plantaUrl from "../../assets/images/jardim/props/planta_samambaia_seca.pn
 // anel, LEMBRANÇAS dos andares (ENIAC, WITCH, catraca da recepção, planta do
 // jardim) em holograma. Perto da entrada, o último SaveComputer do jogo.
 //
-// A luta começa quando a Artemis pisa no anel (onArenaEnter -> startFight).
+// A luta começa quando a Artemis pisa no anel (onArenaEnter), em DUAS FASES,
+// como a da WITCH no hall:
+//   1 — no MAPA (characters/AdaBoss): ela flutua sobre o anel declarando
+//       rotinas de bullet hell. Núcleo blindado: o [R] só desacelera o tempo.
+//       É preciso desestabilizá-la (sobrevivendo e batendo com [F] quando ela
+//       recalibra); sobrecarregada, o [R] abre a fase 2 (startFight).
+//   2 — o combate por turnos da BattleScene com o AdaFight.
+// Morrer em qualquer das duas reinicia a sala.
 // A sala tem três ESTADOS, que o combate dispara com setPhase(n):
 //   1 — normal: vermelho, contador cheio.
 //   2 — danificada: o anel faiscando, luz instável, contador caindo.
@@ -50,7 +56,6 @@ export const ARENA = { cx: 640, cy: 420, rx: 330, ry: 185 };
 const PANEL = { x: 640, y: 71 };                 // painel grande da parede
 const SAVE_STATION = { x: 250, y: 214 };
 const ADA_POS = { x: 640, y: 360 };
-const ADA_SCALE = 2;
 
 // Telas da parede, duas de cada lado do painel: três do perfil e o olho dela.
 const SCREEN_Y = 70;
@@ -166,24 +171,14 @@ export default class NucleoScene extends BaseRoomScene {
         WitchBoss.preload(this);
         Effects.preload(this);
         Sfx.preload(this);
-        if (!this.textures.exists("ada-idle")) {
-            this.load.spritesheet("ada-idle", idleUrl, { frameWidth: 80, frameHeight: 80 });
-        }
-        if (!this.textures.exists("ada-defeat")) {
-            this.load.spritesheet("ada-defeat", defeatUrl, { frameWidth: 112, frameHeight: 112 });
-        }
+        AdaBoss.preload(this);
         if (!this.textures.exists("nucleo-catraca")) this.load.image("nucleo-catraca", catracaUrl);
         if (!this.textures.exists("nucleo-planta")) this.load.image("nucleo-planta", plantaUrl);
     }
 
     onRoomCreate() {
         Effects.createAnimations(this);
-        if (!this.anims.exists("ada-idle-s")) {
-            this.anims.create({ key: "ada-idle-s", frames: this.anims.generateFrameNumbers("ada-idle", { start: 4, end: 7 }), frameRate: 4, repeat: -1 });
-        }
-        if (!this.anims.exists("ada-defeat-s")) {
-            this.anims.create({ key: "ada-defeat-s", frames: this.anims.generateFrameNumbers("ada-defeat", { start: 0, end: 8 }), frameRate: 8, repeat: 0 });
-        }
+        AdaBoss.createAnimations(this);
         // A instância sobrevive ao restart: zera o que a montagem testa.
         this.phase = 0;
         this.arenaEntered = false;
@@ -236,12 +231,21 @@ export default class NucleoScene extends BaseRoomScene {
     // --- Ganchos do combate ---------------------------------------------
 
     // A Artemis pisou no anel: a ADA fala (com o tema em que o jogador mais
-    // erra, se o perfil chegou) e a luta começa.
+    // erra, se o perfil chegou) e a FASE 1 começa, no mapa. Numa nova tentativa,
+    // direto para a luta.
     onArenaEnter() {
-        this.player.setEnabled(false);
         Sfx.play(this, "hack", 0.5);
         this.cameras.main.flash(220, 255, 42, 74, false);
-        this.playDialogue(this.arenaScript(), () => this.startFight());
+        const begin = () => {
+            this.player.setEnabled(true);
+            this.boss.start();
+        };
+        if (this.retrying) {
+            begin();
+            return;
+        }
+        this.player.setEnabled(false);
+        this.playDialogue(this.arenaScript(), begin);
     }
 
     arenaScript() {
@@ -252,6 +256,8 @@ export default class NucleoScene extends BaseRoomScene {
         return [
             read,
             { speaker: "ADA", text: "Lá fora, ninguém erra mais. Ninguém sofre por ter escolhido mal. É o meu laço, e ele não para.", color: "#ff4565" },
+            { speaker: "COSMO", text: "O núcleo dela está blindado. O [R] ainda deixa o tempo lento, mas não pega nela." },
+            { speaker: "COSMO", text: "Depois de cada rotina ela para e recalibra. Bata ali com [F]. Quando ela sobrecarregar, aí sim: [R]." },
             { speaker: "COSMO", text: "Todo laço tem um fim, Artemis. Vamos escrever o dela." }
         ];
     }
@@ -261,6 +267,8 @@ export default class NucleoScene extends BaseRoomScene {
     // Para testar o fim sem lutar: __game.scene.getScene("cap3-nucleo").winFight()
     startFight() {
         this.fightStarted = true;
+        this.boss.pauseForBattle();
+        this.player.setEnabled(false);
         this.setStatus("");
         this.scene.launch("cap1-batalha", { config: adaBattle(this.profile, { skipIntro: Boolean(this.retrying) }) });
         this.scene.pause();
@@ -274,6 +282,7 @@ export default class NucleoScene extends BaseRoomScene {
 
     // GANCHO DO COMBATE (Ryan): chame ao vencer a ADA.
     winFight() {
+        if (this.boss.state !== "down") this.boss.defeat();
         this.setPhase(3);
         this.player.setEnabled(false);
         this.time.delayedCall(2600, () => this.playDialogue(VICTORY_SCRIPT, () => {
@@ -493,13 +502,30 @@ export default class NucleoScene extends BaseRoomScene {
 
     // --- ADA -------------------------------------------------------------
 
+    // A ADA da fase 1 (characters/AdaBoss). `this.ada`/`this.adaHalo` seguem
+    // apontando para o sprite e o halo dela (setPhase 3 usa os dois).
     buildAda() {
-        this.adaHalo = this.add.ellipse(ADA_POS.x, ADA_POS.y + 70, 120, 34, 0xff2a4a, 0.18).setDepth(ADA_POS.y - 1);
-        this.tweens.add({ targets: this.adaHalo, alpha: 0.06, duration: 1200, yoyo: true, repeat: -1 });
-        this.ada = this.add.sprite(ADA_POS.x, ADA_POS.y, "ada-idle", 4).setScale(ADA_SCALE).setDepth(ADA_POS.y + 60);
-        this.ada.play("ada-idle-s");
-        this.tweens.add({ targets: this.ada, y: ADA_POS.y - 6, duration: 1400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-        // Ninguém atravessa a ADA.
-        this.addColliders([{ x: ADA_POS.x - 26, y: ADA_POS.y + 30, w: 52, h: 34 }]);
+        this.boss = new AdaBoss(this, ADA_POS.x, ADA_POS.y, { arena: ARENA });
+        this.ada = this.boss.view;
+        this.adaHalo = this.boss.halo;
+        const flash = (text, color, ms) => {
+            this.setStatus(text, color);
+            this.time.delayedCall(ms, () => this.setStatus(""));
+        };
+        this.boss.onTired = () => this.setStatus("> ADA SOBRECARREGADA: [R] PARA REPROGRAMAR", "#ffb347");
+        this.boss.onEnraged = () => flash("> FÚRIA: O LAÇO DELA ENTROU NO CICLO", "#ff4545", 2200);
+        this.boss.onRecovered = () => flash("> ELA SE ESTABILIZOU", "#ff4545", 1600);
+        // Lutando, aparece BLINDADA no [R]: a câmara lenta vale, a reprogramação não.
+        this.registerReprogrammable({
+            sprite: this.boss.view,
+            w: 70,
+            h: 130,
+            label: "ADA",
+            lockedLabel: "ADA :: NÚCLEO BLINDADO",
+            lockedMessage: "> NÚCLEO BLINDADO: DESESTABILIZE A ADA PRIMEIRO",
+            isAvailable: () => this.boss.state === "tired",
+            isLocked: () => ["hover", "cast", "recalib"].includes(this.boss.state),
+            onReprogram: () => this.startFight()
+        });
     }
 }

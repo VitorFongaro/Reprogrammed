@@ -73,6 +73,23 @@ export function witchBattle(overrides = {}) {
     };
 }
 
+// Alvo do [R]. Lutando, ela aparece BLINDADA: o [R] entra na câmara lenta
+// (serve para desviar), mas só reprograma com ela sem fôlego. A sala de teste
+// usa o mesmo.
+export function witchTarget(witch, onReprogram) {
+    return {
+        sprite: witch.sprite,
+        w: 90,
+        h: 130,
+        label: "WITCH",
+        lockedLabel: "WITCH :: NÚCLEO BLINDADO",
+        lockedMessage: "> NÚCLEO BLINDADO: CANSE A WITCH PRIMEIRO",
+        isAvailable: () => witch.state === "tired",
+        isLocked: () => !["idle", "tired", "battle", "down"].includes(witch.state),
+        onReprogram
+    };
+}
+
 // Avisos da luta no topo da sala (a barra de fôlego dela fica logo acima).
 // A sala de teste usa os mesmos.
 export function wireWitchStatus(scene, witch) {
@@ -91,7 +108,7 @@ export function wireWitchStatus(scene, witch) {
 
 export const WITCH_ENTRY_SCRIPT = [
     { speaker: "COSMO", text: "Essa é a WITCH. Nome de um computador de 1951: o mais velho do mundo que ainda liga." },
-    { speaker: "COSMO", text: "O núcleo dela está blindado. O [R] não pega. Primeiro, canse ela." },
+    { speaker: "COSMO", text: "O núcleo dela está blindado. O [R] ainda deixa o tempo lento, mas não pega nela. Primeiro, canse ela." },
     { speaker: "COSMO", text: "Ela abre a guarda logo depois de cada golpe: bata ali com [F]. Mas o golpe deixa um ECO - bata depois dele." },
     { speaker: "COSMO", text: "Sem fôlego, ela fica tonta. Aí sim: [R]." }
 ];
@@ -133,15 +150,7 @@ export default class HallScene extends BaseRoomScene {
         this.witch = new WitchBoss(this, WITCH_POS.x, WITCH_POS.y, { arena: FLOOR_DIAL, wallClock: WALL_CLOCK });
         wireWitchStatus(this, this.witch);
 
-        // Alvo do [R] só com ela sem fôlego: fora disso, o modo nem a mostra.
-        this.registerReprogrammable({
-            sprite: this.witch.sprite,
-            w: 90,
-            h: 130,
-            label: "WITCH",
-            isAvailable: () => this.witch.state === "tired",
-            onReprogram: () => this.startBattle()
-        });
+        this.registerReprogrammable(witchTarget(this.witch, () => this.startBattle()));
 
         this.events.on("resume", this.onBattleResume, this);
         this.events.once("shutdown", () => this.events.off("resume", this.onBattleResume, this));

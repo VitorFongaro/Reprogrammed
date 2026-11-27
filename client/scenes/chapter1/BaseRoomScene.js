@@ -419,6 +419,9 @@ export default class BaseRoomScene extends Phaser.Scene {
 
     // --- Reprogramação remota ([R]: tempo desacelerado + seleção de alvo) ---
     // Formato do alvo: { x, y, w, h, label, isAvailable(), onReprogram() }.
+    // Opcional: `isLocked()` + `lockedLabel`/`lockedMessage` — alvo BLINDADO
+    // (a boss que ainda não cansou). Ele já deixa entrar na câmara lenta e
+    // aparece marcado em vermelho, mas confirmar só avisa que não dá.
     registerReprogrammable(item) {
         this.reprogrammables.push(item);
         return item;
@@ -428,11 +431,16 @@ export default class BaseRoomScene extends Phaser.Scene {
         return this.reprogrammables.filter((item) => item.isAvailable());
     }
 
+    // O que o modo mostra: os disponíveis e os blindados.
+    listedReprogrammables() {
+        return this.reprogrammables.filter((item) => item.isAvailable() || item.isLocked?.());
+    }
+
     canEnterReprogramMode() {
         return this.player.enabled
             && !this.transitioning
             && this.reprogramCooldownLeft <= 0
-            && this.availableReprogrammables().length > 0;
+            && this.listedReprogrammables().length > 0;
     }
 
     // Tique do modo/recarga com delta REAL (os timers da cena ficam
@@ -467,8 +475,10 @@ export default class BaseRoomScene extends Phaser.Scene {
                 .setText(`recarregando [R]... ${(this.reprogramCooldownLeft / 1000).toFixed(1)}s`)
                 .setColor("#5b6178");
         } else {
+            // Só alvo blindado: o [R] vale como câmara lenta, sem reprogramar.
+            const onlyLocked = this.availableReprogrammables().length === 0;
             this.reprogramHint.setVisible(this.canEnterReprogramMode())
-                .setText("[R] reprogramação remota")
+                .setText(onlyLocked ? "[R] câmara lenta" : "[R] reprogramação remota")
                 .setColor("#4ad6ff");
         }
     }
@@ -562,7 +572,7 @@ export default class BaseRoomScene extends Phaser.Scene {
     }
 
     cycleReprogramTarget(direction) {
-        const total = this.availableReprogrammables().length;
+        const total = this.listedReprogrammables().length;
         if (total === 0) {
             return;
         }
@@ -572,7 +582,7 @@ export default class BaseRoomScene extends Phaser.Scene {
 
     // Seleciona o alvo mais próximo do ponteiro do mouse (mira livre, sem ordem).
     updateReprogramSelectionFromPointer() {
-        const targets = this.availableReprogrammables();
+        const targets = this.listedReprogrammables();
         if (targets.length === 0) {
             return;
         }
@@ -592,10 +602,21 @@ export default class BaseRoomScene extends Phaser.Scene {
     }
 
     confirmReprogram() {
-        const target = this.availableReprogrammables()[this.reprogramIndex];
-        if (target) {
-            this.exitReprogramMode(target);
+        const target = this.listedReprogrammables()[this.reprogramIndex];
+        if (!target) {
+            return;
         }
+        if (!target.isAvailable()) {
+            // Blindado: o modo continua (a câmara lenta ainda serve para desviar).
+            this.setStatus(target.lockedMessage ?? "> NÚCLEO BLINDADO: AINDA NÃO DÁ", "#ff4545");
+            this.cameras.main.shake(90, 0.003);
+            this.lockedStatusTimer?.remove();
+            this.lockedStatusTimer = this.time.delayedCall(260, () => {
+                if (this.reprogramMode) this.setStatus("> REPROGRAMAÇÃO REMOTA: TEMPO DESACELERADO", "#4ad6ff");
+            });
+            return;
+        }
+        this.exitReprogramMode(target);
     }
 
     buildReprogramOverlay() {
@@ -658,7 +679,7 @@ export default class BaseRoomScene extends Phaser.Scene {
     }
 
     renderReprogramOverlay() {
-        const targets = this.availableReprogrammables();
+        const targets = this.listedReprogrammables();
         if (targets.length === 0) {
             this.exitReprogramMode();
             return;
@@ -680,17 +701,21 @@ export default class BaseRoomScene extends Phaser.Scene {
             const w = target.w + pad * 2;
             const h = target.h + pad * 2;
 
-            this.reprogramGraphics.lineStyle(selected ? 3 : 2, selected ? 0xf7f7f7 : 0x4ad6ff, selected ? 1 : 0.55);
+            // Blindado: moldura vermelha e o rótulo dizendo por quê.
+            const locked = !target.isAvailable();
+            const frame = locked ? 0xff4545 : selected ? 0xf7f7f7 : 0x4ad6ff;
+            this.reprogramGraphics.lineStyle(selected ? 3 : 2, frame, selected ? 1 : 0.55);
             this.reprogramGraphics.strokeRect(left, top, w, h);
             if (selected) {
-                this.reprogramGraphics.fillStyle(0x4ad6ff, 0.1);
+                this.reprogramGraphics.fillStyle(locked ? 0xff4545 : 0x4ad6ff, 0.1);
                 this.reprogramGraphics.fillRect(left, top, w, h);
             }
 
-            const label = this.add.text(tx, top - 12, target.label, {
+            const text = locked ? (target.lockedLabel ?? `${target.label} :: BLINDADA`) : target.label;
+            const label = this.add.text(tx, top - 12, text, {
                 fontFamily: "VCR",
                 fontSize: selected ? hudPx(17) : hudPx(14),
-                color: selected ? "#ffffff" : "#4ad6ff"
+                color: locked ? "#ff4545" : selected ? "#ffffff" : "#4ad6ff"
             }).setOrigin(0.5, 1);
             this.reprogramContainer.add(label);
             this.reprogramLabels.push(label);
@@ -863,7 +888,8 @@ export default class BaseRoomScene extends Phaser.Scene {
             return;
         }
         this.enemyBullets.getChildren().forEach((b) => {
-            if (!b.active) {
+            // `noTrail`: bala de bullet hell denso (a ADA), que não carrega rastro.
+            if (!b.active || b.noTrail) {
                 return;
             }
             const trail = b.texture.key === "energy-ball" ? this.energyTrail : this.bulletTrail;
