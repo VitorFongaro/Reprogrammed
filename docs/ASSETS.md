@@ -412,3 +412,10 @@ Duas consequências práticas:
    a arte *deles* como entrada de treino ou de geração. A Artemis foi gerada antes e à parte.
    O que continua proibido é pedir a uma IA "faça um sprite no estilo destes aqui" passando os
    assets do pack.
+
+## Animação da tela inicial
+
+`client/assets/video/menu_artemis.webm` (1920x1080, 16 s, VP9, sem áudio): a Artemis segurando o
+cubo, feita para o projeto. Entra no jogo **sem reencode** (é o arquivo original); o
+`menu_artemis_poster.jpg` é o primeiro quadro, mostrado enquanto o vídeo carrega. Existe uma
+versão sem o cubo, que ficou de fora porque o cubo é o espaço EXECUTAR do menu.

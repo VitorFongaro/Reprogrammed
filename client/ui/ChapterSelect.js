@@ -1,4 +1,5 @@
 import { CHAPTERS } from "../data/chapters";
+import { setMenuVideoDim } from "./MenuVideo";
 
 // SELEÇÃO DE CAPÍTULOS do menu (aberta pelo card CAPÍTULOS da GameScene).
 //
@@ -51,7 +52,10 @@ export default class ChapterSelect {
     build() {
         const s = this.scene;
         this.container = s.add.container(0, 0).setDepth(1000);
-        const shade = s.add.rectangle(WIDTH / 2, 360, WIDTH, 720, 0x050505, 0.86).setInteractive();
+        // A animação do menu desfoca e escurece atrás (ui/MenuVideo); a sombra
+        // aqui só separa o painel, sem apagar o fundo.
+        setMenuVideoDim(true);
+        const shade = s.add.rectangle(WIDTH / 2, 360, WIDTH, 720, 0x050505, 0.35).setInteractive();
         const g = s.add.graphics();
         g.fillStyle(COLOR.panel, 0.96).fillRect(PANEL.x - PANEL.w / 2, PANEL.y - PANEL.h / 2, PANEL.w, PANEL.h);
         g.lineStyle(2, COLOR.border, 0.8).strokeRect(PANEL.x - PANEL.w / 2, PANEL.y - PANEL.h / 2, PANEL.w, PANEL.h);
@@ -164,6 +168,7 @@ export default class ChapterSelect {
     }
 
     destroy() {
+        setMenuVideoDim(false);
         this.scene.input.keyboard.off("keydown", this.keyHandler);
         this.container?.destroy();
         this.container = null;

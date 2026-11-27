@@ -3,6 +3,7 @@ import { API_BASE_URL } from "../config";
 import { setSfxVolume, setMusicVolume } from "../state/audio";
 import Sfx from "../ui/Sfx";
 import Music from "../ui/Music";
+import { showMenuVideo, hideMenuVideo, syncMenuVideo } from "../ui/MenuVideo";
 import {
     SUBTITLE_SPEEDS, SUBTITLE_SIZES,
     getSubtitleSpeed, getSubtitleSize, setSubtitleSpeed, setSubtitleSize
@@ -114,7 +115,23 @@ export default class OptionsScene extends Phaser.Scene {
         navigator.keyboard?.unlock?.();
     }
 
+    update() {
+        if (this.overMenuVideo) syncMenuVideo(this.game.canvas);
+    }
+
     drawBackground() {
+        // Aberta pelo menu principal: a animação do menu continua atrás,
+        // desfocada (ui/MenuVideo), como na seleção de capítulos. Aberta pela
+        // pausa, durante o jogo, fica o fundo preto de sempre.
+        this.overMenuVideo = !this.returnTo;
+        if (this.overMenuVideo) {
+            this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
+            showMenuVideo(this.game.canvas, { dim: true });
+            this.events.once("shutdown", () => hideMenuVideo());
+            // Mesma plaqueta escura do status do menu atrás do título.
+            this.add.rectangle(WIDTH / 2, 45, 300, 54, 0x0b0b0b, 0.82).setStrokeStyle(2, 0x7a7a7a, 0.7);
+            return;
+        }
         this.cameras.main.setBackgroundColor("#050505");
 
         const background = this.add.graphics();
@@ -199,7 +216,7 @@ export default class OptionsScene extends Phaser.Scene {
         this.panel = this.add.container(WIDTH / 2, 380);
         const outer = this.add.rectangle(0, 0, 820, 386, 0x7a7a7a, 0.14)
             .setStrokeStyle(3, 0x7a7a7a, 0.78);
-        const inner = this.add.rectangle(0, 0, 784, 350, 0x0b0b0b, 0.72)
+        const inner = this.add.rectangle(0, 0, 784, 350, 0x0b0b0b, 0.84)
             .setStrokeStyle(2, 0x000000, 0.95);
 
         this.panel.add([outer, inner]);

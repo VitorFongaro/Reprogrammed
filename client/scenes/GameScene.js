@@ -6,21 +6,32 @@ import { startInventory } from "../data/chapters";
 import ChapterSelect from "../ui/ChapterSelect";
 import Sfx from "../ui/Sfx";
 import Music from "../ui/Music";
+import { showMenuVideo, hideMenuVideo, syncMenuVideo } from "../ui/MenuVideo";
 
 const WIDTH = 1280;
 const HEIGHT = 720;
 // Proporção original do wordmark (1518x183) preservada na largura exibida.
-const WORDMARK_HEIGHT = 48;
+// Ele tem fundo preto próprio: vira uma plaqueta no canto de cima.
+const WORDMARK_HEIGHT = 40;
 const WORDMARK_WIDTH = WORDMARK_HEIGHT * (1518 / 183);
+const WORDMARK_POS = { x: 36 + WORDMARK_WIDTH / 2, y: 48 };
 const CARD_WIDTH = 178;
 const CARD_HEIGHT = 220;
-const LOWER_DIVIDER_Y = 470;
+const CARD_SCALE = 0.86;
+// O fundo é a animação da Artemis (ui/MenuVideo) e o espaço EXECUTAR é o CUBO
+// que ela segura: o retângulo dele no vídeo, medido quadro a quadro em
+// 1280x720 (ele fica parado; varia 1 a 5 px). Mudou o vídeo, meça de novo.
 const DROP_ZONE = {
-    x: WIDTH / 2,
-    y: 295,
-    width: 280,
-    height: 258
+    x: 628,
+    y: 347,
+    width: 262,
+    height: 250
 };
+// Os cards ficam nas laterais para não cobrir a Artemis: à esquerda os de
+// jogo (iniciar/continuar e capítulos), à direita os de sistema.
+const COLUMNS = { left: 168, right: WIDTH - 168 };
+const COLUMN_YS = { 1: [400], 2: [292, 534] };
+const STATUS_POS = { x: WIDTH - 36 - 210, y: 48, w: 420 };
 
 // INICIAR e CONTINUAR são excludentes: sem save (o jogador nunca começou), só
 // INICIAR aparece; com save, só CONTINUAR.
@@ -87,6 +98,10 @@ export default class GameScene extends Phaser.Scene {
         this.chapterSelect = null;     // a instância da cena volta a cada ida ao menu
         backfillFromScene(localSaveScene());
 
+        // O canvas fica transparente por cima do <video> (ver ui/MenuVideo).
+        showMenuVideo(this.game.canvas);
+        this.events.once("shutdown", () => hideMenuVideo());
+
         this.drawBackground();
         this.drawDropZone();
         this.drawMenuCards();
@@ -106,57 +121,53 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
+    update() {
+        syncMenuVideo(this.game.canvas);
+    }
+
     drawBackground() {
-        this.cameras.main.setBackgroundColor("#050505");
+        // Transparente: quem pinta o fundo é o vídeo atrás do canvas.
+        this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
 
-        const background = this.add.graphics();
-        background.fillStyle(0x050505, 1);
-        background.fillRect(0, 0, WIDTH, HEIGHT);
-
-        background.lineStyle(2, 0xf7f7f7, 0.45);
-        background.lineBetween(0, 86, WIDTH, 86);
-        background.lineBetween(0, LOWER_DIVIDER_Y, WIDTH, LOWER_DIVIDER_Y);
-
-        this.add.image(WIDTH / 2, 44, "menu-wordmark")
+        this.add.rectangle(WORDMARK_POS.x, WORDMARK_POS.y, WORDMARK_WIDTH + 16, WORDMARK_HEIGHT + 14, 0x020307, 1)
+            .setStrokeStyle(2, 0xf7f7f7, 0.5);
+        this.add.image(WORDMARK_POS.x, WORDMARK_POS.y, "menu-wordmark")
             .setDisplaySize(WORDMARK_WIDTH, WORDMARK_HEIGHT);
     }
 
+    // O espaço EXECUTAR é a tela do cubo: o rótulo pisca no meio dela.
     drawDropZone() {
         this.dropZoneGraphic = this.add.graphics();
         this.renderDropZone(false);
 
-        this.dropText = this.add.text(DROP_ZONE.x, DROP_ZONE.y + DROP_ZONE.height / 2 + 21, "EXECUTAR", {
+        this.dropText = this.add.text(DROP_ZONE.x, DROP_ZONE.y, "EXECUTAR", {
             fontFamily: "VCR",
-            fontSize: "20px",
-            color: "#d9d9d9"
+            fontSize: "24px",
+            color: "#d9e9f2"
         }).setOrigin(0.5);
+        this.tweens.add({ targets: this.dropText, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     }
 
     renderDropZone(isArmed) {
-        this.dropZoneGraphic.clear();
-        this.dropZoneGraphic.lineStyle(3, isArmed ? 0xf7f7f7 : 0x7a7a7a, isArmed ? 1 : 0.65);
-        this.dropZoneGraphic.strokeRect(
-            DROP_ZONE.x - DROP_ZONE.width / 2,
-            DROP_ZONE.y - DROP_ZONE.height / 2,
-            DROP_ZONE.width,
-            DROP_ZONE.height
-        );
-
-        this.dropZoneGraphic.fillStyle(isArmed ? 0xf7f7f7 : 0x7a7a7a, isArmed ? 0.13 : 0.055);
-        this.dropZoneGraphic.fillRect(
-            DROP_ZONE.x - DROP_ZONE.width / 2 + 10,
-            DROP_ZONE.y - DROP_ZONE.height / 2 + 10,
-            DROP_ZONE.width - 20,
-            DROP_ZONE.height - 20
-        );
-
-        this.dropZoneGraphic.lineStyle(2, 0x000000, 0.9);
-        this.dropZoneGraphic.strokeRect(
-            DROP_ZONE.x - DROP_ZONE.width / 2 + 16,
-            DROP_ZONE.y - DROP_ZONE.height / 2 + 16,
-            DROP_ZONE.width - 32,
-            DROP_ZONE.height - 32
-        );
+        const g = this.dropZoneGraphic;
+        const left = DROP_ZONE.x - DROP_ZONE.width / 2;
+        const top = DROP_ZONE.y - DROP_ZONE.height / 2;
+        const right = left + DROP_ZONE.width;
+        const bottom = top + DROP_ZONE.height;
+        g.clear();
+        if (isArmed) {
+            // Card em cima do cubo: a tela acende.
+            g.fillStyle(0x4ad6ff, 0.16).fillRect(left, top, DROP_ZONE.width, DROP_ZONE.height);
+            g.lineStyle(3, 0xf7f7f7, 1).strokeRect(left - 3, top - 3, DROP_ZONE.width + 6, DROP_ZONE.height + 6);
+            return;
+        }
+        // Parado: só os cantos, em ciano, marcando onde soltar.
+        const c = 26;
+        g.lineStyle(3, 0x4ad6ff, 0.85);
+        [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]].forEach(([x, y, dx, dy]) => {
+            g.lineBetween(x - dx * 6, y - dy * 6, x + dx * c, y - dy * 6);
+            g.lineBetween(x - dx * 6, y - dy * 6, x - dx * 6, y + dy * c);
+        });
     }
 
     drawMenuCards() {
@@ -166,19 +177,22 @@ export default class GameScene extends Phaser.Scene {
             (!item.requiresSave || temSave) && (!item.requiresNoSave || !temSave)
             && (!item.requiresChapters || temCapitulo)
         ));
-        const spacing = 228;
-        // Centraliza a fileira: o número de cards muda com a existência de save.
-        const startX = WIDTH / 2 - (spacing * (items.length - 1)) / 2;
-        const y = 592;
-
-        items.forEach((item, index) => {
-            const card = this.createCard(startX + spacing * index, y, item);
-            this.cards.push(card);
+        // Jogo à esquerda, sistema à direita; cada coluna centraliza o que tiver.
+        const system = new Set(["options", "exit"]);
+        const columns = {
+            left: items.filter((item) => !system.has(item.id)),
+            right: items.filter((item) => system.has(item.id))
+        };
+        Object.entries(columns).forEach(([side, list]) => {
+            const ys = COLUMN_YS[list.length] ?? COLUMN_YS[2];
+            list.forEach((item, index) => {
+                this.cards.push(this.createCard(COLUMNS[side], ys[index], item));
+            });
         });
     }
 
     createCard(x, y, item) {
-        const card = this.add.container(x, y);
+        const card = this.add.container(x, y).setScale(CARD_SCALE);
         card.setSize(CARD_WIDTH, CARD_HEIGHT);
         card.originalX = x;
         card.originalY = y;
@@ -267,14 +281,15 @@ export default class GameScene extends Phaser.Scene {
     }
 
     drawStatusPanel() {
-        this.statusBox = this.add.rectangle(WIDTH / 2, 130, 690, 44, 0x0b0b0b, 0.72)
+        this.statusBox = this.add.rectangle(STATUS_POS.x, STATUS_POS.y, STATUS_POS.w, 54, 0x0b0b0b, 0.82)
             .setStrokeStyle(2, 0x7a7a7a, 0.7);
 
-        this.statusText = this.add.text(WIDTH / 2, 130, "SELECIONE UM BLOCO", {
+        this.statusText = this.add.text(STATUS_POS.x, STATUS_POS.y, "SELECIONE UM BLOCO", {
             fontFamily: "VCR",
-            fontSize: "24px",
+            fontSize: "20px",
             color: "#f7f7f7",
-            align: "center"
+            align: "center",
+            wordWrap: { width: STATUS_POS.w - 24 }
         }).setOrigin(0.5);
     }
 
@@ -284,7 +299,7 @@ export default class GameScene extends Phaser.Scene {
             this.activeCard = card;
             this.stopCardFloat(card);
             this.children.bringToTop(card);
-            card.setScale(1.06);
+            card.setScale(CARD_SCALE * 1.06);
             card.setAlpha(0.94);
             this.statusText.setText(`BLOCO: ${card.item.label}`);
         });
@@ -294,15 +309,15 @@ export default class GameScene extends Phaser.Scene {
             const localPoint = card.parentContainer
                 ? card.parentContainer.getLocalPoint(pointer.x, pointer.y)
                 : pointer;
-            card.x = Phaser.Math.Clamp(localPoint.x, CARD_WIDTH / 2, WIDTH - CARD_WIDTH / 2);
-            card.y = Phaser.Math.Clamp(localPoint.y, CARD_HEIGHT / 2, HEIGHT - CARD_HEIGHT / 2);
+            card.x = Phaser.Math.Clamp(localPoint.x, (CARD_WIDTH * CARD_SCALE) / 2, WIDTH - (CARD_WIDTH * CARD_SCALE) / 2);
+            card.y = Phaser.Math.Clamp(localPoint.y, (CARD_HEIGHT * CARD_SCALE) / 2, HEIGHT - (CARD_HEIGHT * CARD_SCALE) / 2);
             this.renderDropZone(this.isInsideDropZone(card.x, card.y));
         });
 
         this.input.on("dragend", (pointer, target) => {
             const card = target.cardOwner;
             const shouldExecute = this.isInsideDropZone(card.x, card.y);
-            card.setScale(1);
+            card.setScale(CARD_SCALE);
             card.setAlpha(1);
             this.renderDropZone(false);
 
@@ -312,7 +327,7 @@ export default class GameScene extends Phaser.Scene {
             }
 
             this.returnCard(card);
-            this.statusText.setText("SOLTE NO CENTRO PARA EXECUTAR");
+            this.statusText.setText("SOLTE NO CUBO PARA EXECUTAR");
         });
     }
 
@@ -335,6 +350,7 @@ export default class GameScene extends Phaser.Scene {
         dragArea.disableInteractive();
         this.input.setDraggable(dragArea, false);
 
+        this.dropText.setVisible(false);
         this.tweens.add({
             targets: card,
             x: DROP_ZONE.x,
@@ -460,10 +476,11 @@ export default class GameScene extends Phaser.Scene {
             targets: card,
             x: card.originalX,
             y: card.originalY,
-            scale: 1,
+            scale: CARD_SCALE,
             duration: 220,
             ease: "Back.easeOut",
             onComplete: () => {
+                this.dropText.setVisible(true);
                 const dragArea = card.list.find((child) => child.cardOwner === card);
                 dragArea.setInteractive();
                 this.input.setDraggable(dragArea);

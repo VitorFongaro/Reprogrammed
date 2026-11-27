@@ -45,6 +45,8 @@ const config = {
     height: 720,
 
     pixelArt: true,
+    // O menu deixa o canvas transparente por cima do vídeo (ui/MenuVideo).
+    transparent: true,
 
     physics: {
         default: 'arcade',
