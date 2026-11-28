@@ -1,0 +1,449 @@
+/*
+ * IDENTIDADE VISUAL DO SITE — a mesma do menu do jogo (scenes/GameScene.js).
+ *
+ * Carregada por ÚLTIMO nas três páginas (index, jogo e área do usuário), por
+ * cima de index.css / game.css / user.css: só troca cor, borda, sombra e
+ * detalhe; o layout continua o de cada página.
+ *
+ * A linguagem é a dos BLOCOS do menu: módulos eletrônicos quase pretos, borda
+ * cinza com uma linha interna ciano, sombra dura deslocada (pixel art, sem
+ * desfoque), LED rosa e friso roxo — as cores da animação da Artemis. Os
+ * botões se comportam como os blocos: sobem com o cursor (a sombra se afasta)
+ * e afundam ao clicar. Vermelho continua sendo só de perigo/alerta.
+ *
+ * Todo seletor começa com `html `: no build o Vite junta esta folha com a
+ * global.css num CSS compartilhado que carrega ANTES do CSS de cada página, e
+ * a mesma especificidade perderia para ele. O `html` dá um ponto a mais sem
+ * depender da ordem dos arquivos.
+ */
+
+:root {
+    --id-bg: #07060c;
+    --id-body: #0c0c12;
+    --id-screen: #05050a;
+    --id-plate: #15151e;
+    --id-grey: #5b6178;
+    --id-grey-dark: #2a2e3a;
+    --id-cyan: #4ad6ff;
+    --id-pink: #ff6fb5;
+    --id-purple: #8a63d2;
+    --id-lilac: #b48cff;
+    --id-text: #eef1f8;
+    --id-dim: #c9cede;
+    /* Linha interna ciano dos módulos (fica dentro da borda cinza). */
+    --id-inner: inset 0 0 0 2px var(--id-body), inset 0 0 0 3px rgba(74, 214, 255, 0.4);
+    --id-inner-on: inset 0 0 0 2px var(--id-body), inset 0 0 0 3px rgba(74, 214, 255, 0.85);
+}
+
+html body {
+    color: var(--id-text);
+    background: var(--id-bg);
+}
+
+/* Fundo: a noite da animação, com o brilho roxo e rosa e a grade bem fraca. */
+html main {
+    background:
+        radial-gradient(ellipse at 18% 0%, rgba(138, 99, 210, 0.22), transparent 55%),
+        radial-gradient(ellipse at 92% 100%, rgba(255, 111, 181, 0.1), transparent 50%),
+        linear-gradient(rgba(180, 140, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(180, 140, 255, 0.04) 1px, transparent 1px),
+        var(--id-bg);
+    background-size: auto, auto, 24px 24px, 24px 24px, auto;
+}
+
+/* --- Barra do topo e rodapé ----------------------------------------------- */
+
+html nav,
+html .user-nav,
+html .game-nav {
+    background: var(--id-body);
+    border-bottom: 3px solid var(--id-grey);
+    box-shadow:
+        inset 0 -5px 0 var(--id-body),
+        inset 0 -6px 0 rgba(74, 214, 255, 0.35),
+        0 6px 0 rgba(0, 0, 0, 0.55);
+}
+
+html .logo h1 {
+    color: #ffffff;
+    text-shadow: 3px 3px 0 var(--id-purple);
+}
+
+html footer {
+    background: var(--id-body);
+    border-top: 3px solid var(--id-grey);
+    box-shadow: inset 0 5px 0 var(--id-body), inset 0 6px 0 rgba(74, 214, 255, 0.3);
+}
+
+/* LEDs: rosa piscando, com os vizinhos em lilás e cinza. */
+html .status-light {
+    background: var(--id-pink);
+    box-shadow:
+        0 0 0 3px #111111,
+        0 0 0 5px var(--id-purple);
+}
+
+html .console-light,
+html .frame-dots {
+    background: var(--id-pink);
+    box-shadow: 18px 0 0 var(--id-lilac), 36px 0 0 var(--id-grey);
+}
+
+html .frame-dots {
+    box-shadow: 18px 0 0 var(--id-lilac);
+}
+
+html .user-nav-status,
+html .game-nav-status {
+    color: var(--id-dim);
+}
+
+/* --- Botões: o comportamento dos blocos ----------------------------------- */
+
+html .play-button,
+html .section-button,
+html .sidebar-action,
+html .profile-button,
+html .home-button,
+html .account-action,
+html .alert-action,
+html .execute-button,
+html .panel-button,
+html .profile-dropdown a,
+html .profile-dropdown button {
+    color: var(--id-text);
+    background: var(--id-body);
+    border: 3px solid var(--id-grey);
+    box-shadow: var(--id-inner), 6px 6px 0 rgba(0, 0, 0, 0.6);
+    transition: transform 0.12s steps(2, end), box-shadow 0.12s steps(2, end), border-color 0.12s steps(2, end), color 0.12s steps(2, end), background-color 0.12s steps(2, end);
+}
+
+/* Cursor em cima: o módulo sobe e a sombra se afasta. */
+html .play-button:hover,
+html .play-button:focus-visible,
+html .section-button:hover,
+html .section-button:focus-visible,
+html .sidebar-action:hover,
+html .sidebar-action:focus-visible,
+html .profile-button:hover,
+html .home-button:hover,
+html .home-button:focus-visible,
+html .account-action:hover,
+html .account-action:focus-visible,
+html .execute-button:hover,
+html .execute-button:focus-visible,
+html .panel-button:hover,
+html .panel-button:focus-visible,
+html .profile-dropdown a:hover,
+html .profile-dropdown a:focus-visible,
+html .profile-dropdown button:hover,
+html .profile-dropdown button:focus-visible {
+    transform: translate(-2px, -3px);
+    color: #ffffff;
+    background: var(--id-plate);
+    border-color: var(--id-cyan);
+    box-shadow: var(--id-inner-on), 10px 12px 0 rgba(0, 0, 0, 0.45);
+    outline: none;
+    opacity: 1;
+}
+
+/* Clique: afunda e a sombra encosta. */
+html .play-button:active,
+html .section-button:active,
+html .sidebar-action:active,
+html .profile-button:active,
+html .home-button:active,
+html .account-action:active,
+html .alert-action:active,
+html .execute-button:active,
+html .panel-button:active {
+    transform: translate(2px, 2px);
+    box-shadow: var(--id-inner-on), 2px 2px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* Selecionado (aba ou item do menu lateral): borda ciano e a faixa rosa. */
+html .section-button.active,
+html .sidebar-action.active {
+    transform: none;
+    color: #ffffff;
+    background: var(--id-plate);
+    border-color: var(--id-cyan);
+    box-shadow: inset 5px 0 0 var(--id-pink), var(--id-inner-on), 3px 3px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* REPROGRAMAR é o botão principal: borda e texto ciano, LED rosa à esquerda
+   e o friso roxo no canto (os ::before/::after que eram quadradinhos pretos). */
+html .play-button {
+    color: var(--id-cyan);
+    border-color: var(--id-cyan);
+    padding-left: 38px;
+}
+
+html .play-button:visited {
+    color: var(--id-cyan);
+}
+
+html .play-button:hover,
+html .play-button:focus-visible {
+    color: #ffffff;
+}
+
+html .play-button::before {
+    top: calc(50% - 3px);
+    left: 14px;
+    width: 7px;
+    height: 7px;
+    background: var(--id-pink);
+    animation: idLed 1.4s steps(2, end) infinite;
+}
+
+html .play-button::after {
+    right: 10px;
+    bottom: 7px;
+    width: 16px;
+    height: 2px;
+    background: var(--id-purple);
+}
+
+html .hero-play-button,
+html .hero-play-button:hover {
+    box-shadow: var(--id-inner-on), 8px 8px 0 rgba(0, 0, 0, 0.6);
+}
+
+html .hero-play-button:hover {
+    box-shadow: var(--id-inner-on), 12px 14px 0 rgba(0, 0, 0, 0.45);
+}
+
+html .execute-button {
+    color: var(--id-cyan);
+    border-color: var(--id-cyan);
+}
+
+/* Perigo continua vermelho, no mesmo formato de módulo. */
+html .alert-action.danger,
+html .panel-button-danger {
+    color: #ff8c9c;
+    border-color: #8f1d1d;
+}
+
+html .alert-action.primary {
+    color: var(--id-cyan);
+    background: var(--id-body);
+    border-color: var(--id-cyan);
+}
+
+html .alert-action:hover,
+html .alert-action:focus-visible,
+html .panel-button-danger:hover,
+html .panel-button-danger:focus-visible {
+    transform: translate(-2px, -3px);
+    color: #ffffff;
+    background: #2a0c12;
+    border-color: #ff4545;
+    box-shadow: inset 0 0 0 2px var(--id-body), inset 0 0 0 3px rgba(255, 69, 69, 0.6), 10px 12px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* --- Painéis e janelas: módulos maiores ----------------------------------- */
+
+html .console-panel,
+html .content-frame,
+html .game-frame,
+html .banner-placeholder,
+html .modal-content,
+html .profile-dropdown,
+html .team-card {
+    border: 3px solid var(--id-grey);
+    background-color: var(--id-body);
+    box-shadow: var(--id-inner), 9px 9px 0 rgba(0, 0, 0, 0.6);
+}
+
+html .modal-content {
+    background: rgba(12, 12, 18, 0.96);
+}
+
+html .team-card:hover {
+    transform: translate(-2px, -3px);
+    border-color: var(--id-cyan);
+    box-shadow: var(--id-inner-on), 12px 14px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Cabeçalho das janelas: placa com o friso roxo e o traço rosa no alto. */
+html .console-header,
+html .content-frame-header,
+html .game-frame-header {
+    color: var(--id-dim);
+    border-bottom: 3px solid var(--id-grey);
+    background:
+        linear-gradient(var(--id-purple), var(--id-purple)) 14px 6px / 46px 2px no-repeat,
+        linear-gradient(var(--id-pink), var(--id-pink)) 64px 6px / 10px 2px no-repeat,
+        var(--id-plate);
+}
+
+html .console-title,
+html .panel-title {
+    color: var(--id-lilac);
+}
+
+html .console-prompt {
+    color: var(--id-cyan);
+}
+
+html .console-cursor {
+    background: var(--id-cyan);
+}
+
+html .frame-command {
+    color: var(--id-cyan);
+}
+
+html .console-screen,
+html .content-frame {
+    background:
+        linear-gradient(rgba(180, 140, 255, 0.035) 50%, transparent 50%),
+        var(--id-screen);
+    background-size: 100% 8px;
+}
+
+html .console-screen h2 {
+    color: #ffffff;
+    text-shadow: 2px 2px 0 var(--id-purple);
+}
+
+html .console-screen p,
+html .panel-line {
+    color: var(--id-dim);
+}
+
+html .user-sidebar {
+    background: rgba(12, 12, 18, 0.92);
+    border-right-color: var(--id-grey);
+}
+
+html .panel-block {
+    border: 2px solid rgba(91, 97, 120, 0.7);
+    background: rgba(12, 12, 18, 0.75);
+    box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.5);
+}
+
+html .panel-danger {
+    border-color: rgba(255, 69, 69, 0.55);
+}
+
+html .panel-bar {
+    border-color: var(--id-grey);
+    background: var(--id-screen);
+}
+
+html .topic-level {
+    color: var(--id-cyan);
+}
+
+/* Cards de imagem: módulos que sobem como os blocos. */
+html .media-card {
+    border: 3px solid var(--id-grey);
+    background: var(--id-body);
+    box-shadow: var(--id-inner), 6px 6px 0 rgba(0, 0, 0, 0.6);
+}
+
+html .media-card:hover,
+html .media-card.active {
+    transform: translate(-2px, -3px);
+    border-color: var(--id-cyan);
+    background: var(--id-plate);
+    box-shadow: var(--id-inner-on), 10px 12px 0 rgba(0, 0, 0, 0.45);
+}
+
+html .media-preview {
+    border-color: var(--id-grey-dark);
+}
+
+/* Campos de formulário: tela escura, borda cinza, ciano no foco. */
+html .login-field {
+    color: var(--id-lilac);
+}
+
+html .login-field input {
+    color: var(--id-text);
+    background: var(--id-screen);
+    border: 3px solid var(--id-grey);
+    box-shadow: var(--id-inner), 5px 5px 0 rgba(0, 0, 0, 0.55);
+}
+
+html .login-field input:focus {
+    border-color: var(--id-cyan);
+    box-shadow: var(--id-inner-on), 3px 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+html .modal-line {
+    background-color: var(--id-grey);
+}
+
+/* --- Topo da página inicial ------------------------------------------------ */
+
+html .section-divider {
+    background: var(--id-grey);
+    box-shadow:
+        0 4px 0 var(--id-body),
+        0 -2px 0 rgba(74, 214, 255, 0.45);
+}
+
+/* A animação da Artemis (versão sem o cubo) atrás do logotipo, desfocada e
+   escurecida como atrás das telas internas do menu (ui/MenuVideo). O src vem
+   do scripts/index.js. */
+html .hero-bg-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 35%;
+    filter: blur(6px) brightness(0.42) saturate(1.15);
+    transform: scale(1.06);
+    pointer-events: none;
+}
+
+html .banner-placeholder {
+    z-index: 1;
+}
+
+/* Estrelas e meteoros nas cores da animação. */
+html .star,
+html .star::before,
+html .star::after {
+    background: var(--id-lilac);
+}
+
+html .star:nth-child(even),
+html .star:nth-child(even)::before,
+html .star:nth-child(even)::after {
+    background: var(--id-pink);
+}
+
+html .meteor {
+    background: var(--id-cyan);
+    box-shadow:
+        -12px 0 0 #9fe8ff,
+        -26px 0 0 var(--id-lilac),
+        -40px 0 0 var(--id-purple);
+}
+
+html .meteor::after {
+    background: #ffffff;
+}
+
+@keyframes idLed {
+    0%,
+    100% {
+        opacity: 0.4;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html .play-button::before {
+        animation: none;
+    }
+}

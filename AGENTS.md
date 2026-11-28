@@ -234,7 +234,7 @@ Monorepo com dois pacotes independentes (não há `package.json` na raiz):
   Volume pelo slider de MÚSICA da `OptionsScene`
   (`getMusicVolume` em `state/audio.js`; `Music.applyVolume()` aplica na faixa que já está tocando).
 - `assets/` — `fonts/` (VCR_OSD_MONO), `cursors/`, `sprites/`, `audio/` (SFX soltos + `music/`), `icons/`, `images/`, `ui/`.
-- `pages/`, `scripts/`, `styles/` — páginas HTML auxiliares e auth fora do canvas Phaser.
+- `pages/`, `scripts/`, `styles/` — páginas HTML auxiliares e auth fora do canvas Phaser. A identidade visual do site é a do menu do jogo e mora em `styles/identidade.css`, carregada por último nas três páginas: módulos quase pretos com borda cinza, linha interna ciano e sombra dura deslocada, LED rosa e friso roxo, botões que sobem com o cursor e afundam ao clicar, fundo noturno roxo e, no topo da página inicial, a animação da Artemis na versão SEM o cubo (`assets/video/site_artemis.webm`) desfocada atrás do logotipo (`.hero-bg-video`, src no `scripts/index.js`). Todo seletor dela começa com `html ` de propósito: no build o Vite junta essa folha com a `global.css` num CSS compartilhado que carrega ANTES do CSS de cada página, e sem o ponto extra de especificidade ela perderia.
 
 ### Servidor (`server/`)
 - `server.js` — app Express; CORS manual; monta `/auth`, `/game`, `/ai`.

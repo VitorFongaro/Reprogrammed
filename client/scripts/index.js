@@ -1,4 +1,19 @@
 import { API_BASE_URL } from '../config.js';
+import siteVideoUrl from '../assets/video/site_artemis.webm';
+import sitePosterUrl from '../assets/video/site_artemis_poster.jpg';
+
+// Topo da página: a animação da Artemis, na versão SEM o cubo (o cubo é o
+// espaço de encaixe do menu do jogo e aqui não tem função), desfocada atrás do
+// logotipo (estilo em styles/identidade.css). Com movimento reduzido, só o
+// pôster.
+const heroVideo = document.querySelector('.hero-bg-video');
+if (heroVideo) {
+    heroVideo.poster = sitePosterUrl;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        heroVideo.src = siteVideoUrl;
+        heroVideo.play()?.catch(() => {});
+    }
+}
 
 // Ícones que TROCAM no hover (a versão invertida). Os caminhos ficam no HTML em
 // data-default-icon/data-hover-icon, mas o Vite só processa o `src` inicial —
