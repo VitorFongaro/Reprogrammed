@@ -8,38 +8,158 @@ import Sfx from "../ui/Sfx";
 import Music from "../ui/Music";
 import { showMenuVideo, hideMenuVideo, syncMenuVideo } from "../ui/MenuVideo";
 
+// MENU PRINCIPAL.
+//
+// O QUE É ANIMAÇÃO E O QUE É INTERFACE — a regra desta tela:
+//   Animação (ui/MenuVideo, intocável): o fundo, a Artemis, o cenário e o
+//   ESPAÇO CENTRAL DE ENCAIXE (o cubo que ela segura). Nada é desenhado em cima
+//   do cubo: nem moldura, nem brilho, nem rótulo, nem efeito de encaixe. Ele é
+//   só a área onde o bloco é solto (DROP_ZONE, medida no vídeo).
+//   Interface (daqui): os BLOCOS (módulos eletrônicos que se arrastam), a
+//   etiqueta EXECUTAR logo ABAIXO do cubo e as duas plaquetas do alto
+//   (wordmark e status). Todo o retorno de passar, arrastar e encaixar acontece
+//   nos blocos e na etiqueta.
+
 const WIDTH = 1280;
 const HEIGHT = 720;
-// Proporção original do wordmark (1518x183) preservada na largura exibida.
-// Ele tem fundo preto próprio: vira uma plaqueta no canto de cima.
-const WORDMARK_HEIGHT = 40;
-const WORDMARK_WIDTH = WORDMARK_HEIGHT * (1518 / 183);
-const WORDMARK_POS = { x: 36 + WORDMARK_WIDTH / 2, y: 48 };
-const CARD_WIDTH = 178;
-const CARD_HEIGHT = 220;
-const CARD_SCALE = 0.86;
-// O fundo é a animação da Artemis (ui/MenuVideo) e o espaço EXECUTAR é o CUBO
-// que ela segura: o retângulo dele no vídeo, medido quadro a quadro em
-// 1280x720 (ele fica parado; varia 1 a 5 px). Mudou o vídeo, meça de novo.
-const DROP_ZONE = {
-    x: 628,
-    y: 347,
-    width: 262,
-    height: 250
+
+// Paleta dos módulos: corpo quase preto, bordas cinza e ciano, detalhes em
+// rosa e roxo (as cores da animação).
+const UI = {
+    body: 0x0c0c12,
+    screen: 0x05050a,
+    plate: 0x15151e,
+    grey: 0x5b6178,
+    greyDark: 0x2a2e3a,
+    teeth: 0x8a8fa0,
+    cyan: 0x4ad6ff,
+    white: 0xf7f7f7,
+    pink: 0xff6fb5,
+    purple: 0x8a63d2,
+    green: 0x51e36b
 };
-// Os cards ficam nas laterais para não cobrir a Artemis: à esquerda os de
+
+// Wordmark (1518x183, com fundo preto próprio) numa plaqueta no canto.
+const WORDMARK_HEIGHT = 36;
+const WORDMARK_WIDTH = WORDMARK_HEIGHT * (1518 / 183);
+const WORDMARK_POS = { x: 40 + WORDMARK_WIDTH / 2 + 14, y: 50 };
+const STATUS_POS = { x: WIDTH - 40 - 214, y: 50, w: 428, h: 60 };
+
+// O cubo da animação, medido quadro a quadro em 1280x720 (ele fica parado;
+// varia 1 a 5 px). Trocou o vídeo, meça de novo. É só a área de soltar.
+const DROP_ZONE = { x: 628, y: 347, width: 262, height: 250 };
+// Etiqueta EXECUTAR: logo abaixo do cubo, sem encostar nele.
+const EXEC_TAG = { x: 628, y: 497, w: 136, h: 30 };
+
+// Bloco (módulo): medidas na escala 1, exibido em CARD_SCALE.
+const CARD_W = 178;
+const CARD_H = 220;
+const CARD_SCALE = 0.86;
+const SNAP_SCALE = 0.88;          // encaixado no cubo (cabe dentro dele)
+// Os blocos ficam nas laterais para não cobrir a Artemis: à esquerda os de
 // jogo (iniciar/continuar e capítulos), à direita os de sistema.
 const COLUMNS = { left: 168, right: WIDTH - 168 };
 const COLUMN_YS = { 1: [400], 2: [292, 534] };
-const STATUS_POS = { x: WIDTH - 36 - 210, y: 48, w: 420 };
+
+// Elevação do bloco por estado: quanto o corpo sobe e onde cai a sombra.
+const LIFT = {
+    idle: { y: 0, dx: 8, dy: 10, alpha: 0.55 },
+    hover: { y: 7, dx: 13, dy: 17, alpha: 0.45 },
+    drag: { y: 13, dx: 18, dy: 25, alpha: 0.32 },
+    snap: { y: 0, dx: 3, dy: 3, alpha: 0.6 }
+};
+const MAX_TILT = 9;               // graus: o bloco inclina no sentido do arraste
+
+// Ícones em pixel art (X = cor do bloco, o = brilho).
+const ICONS = {
+    play: [
+        "XX...........",
+        "XXXX.........",
+        "XXoXXX.......",
+        "XXooXXXX.....",
+        "XXoooXXXXX...",
+        "XXooooXXXXXX.",
+        "XXoooooXXXXXX",
+        "XXooooXXXXXX.",
+        "XXoooXXXXX...",
+        "XXooXXXX.....",
+        "XXoXXX.......",
+        "XXXX.........",
+        "XX..........."
+    ],
+    disk: [
+        "XXXXXXXXXXXX..",
+        "XX.oooooo.XXX.",
+        "XX.oooo.o.XXXX",
+        "XX.oooo.o.XXXX",
+        "XX.oooooo.XXXX",
+        "XX........XXXX",
+        "XXXXXXXXXXXXXX",
+        "XX..........XX",
+        "XX.oooooooo.XX",
+        "XX..........XX",
+        "XX.oooooooo.XX",
+        "XX..........XX",
+        "XXXXXXXXXXXXXX"
+    ],
+    list: [
+        "oo..XXXXXXXXXX",
+        "oo..XXXXXXXXXX",
+        "..............",
+        "..............",
+        "oo..XXXXXXXXXX",
+        "oo..XXXXXXXXXX",
+        "..............",
+        "..............",
+        "oo..XXXXXXXXXX",
+        "oo..XXXXXXXXXX"
+    ],
+    gear: [
+        ".....XXX.....",
+        ".XX..XXX..XX.",
+        ".XXXXXXXXXXX.",
+        "..XXXXXXXXX..",
+        ".XXXX...XXXX.",
+        "XXXX..o..XXXX",
+        "XXXX.ooo.XXXX",
+        "XXXX..o..XXXX",
+        ".XXXX...XXXX.",
+        "..XXXXXXXXX..",
+        ".XXXXXXXXXXX.",
+        ".XX..XXX..XX.",
+        ".....XXX....."
+    ],
+    exit: [
+        "XXXXXXXXX.....",
+        "X.......X.....",
+        "X.......X..o..",
+        "X.......X..oo.",
+        "X..ooooooooooo",
+        "X..ooooooooooo",
+        "X.......X..oo.",
+        "X.......X..o..",
+        "X.......X.....",
+        "X.......X.....",
+        "XXXXXXXXX....."
+    ],
+    arrowUp: [
+        "..X..",
+        ".XXX.",
+        "XXXXX",
+        ".XXX.",
+        ".XXX."
+    ]
+};
 
 // INICIAR e CONTINUAR são excludentes: sem save (o jogador nunca começou), só
-// INICIAR aparece; com save, só CONTINUAR.
+// INICIAR aparece; com save, só CONTINUAR. `iconColor` é a cor do ícone; as
+// bordas são as mesmas em todos.
 const MENU_ITEMS = [
     {
         id: "continue",
         label: "CONTINUAR",
         icon: "disk",
+        iconColor: 0x4ad6ff,
         accent: 0x4ad6ff,
         executeText: "LENDO NÓ DE ARQUIVO...",
         requiresSave: true
@@ -48,7 +168,8 @@ const MENU_ITEMS = [
         id: "start",
         label: "INICIAR",
         icon: "play",
-        accent: 0xf7f7f7,
+        iconColor: 0x4ad6ff,
+        accent: 0x4ad6ff,
         executeText: "CARREGANDO JOGO...",
         requiresNoSave: true
     },
@@ -57,7 +178,8 @@ const MENU_ITEMS = [
         id: "chapters",
         label: "CAPÍTULOS",
         icon: "list",
-        accent: 0xffb347,
+        iconColor: 0xb48cff,
+        accent: 0xb48cff,
         executeText: "LENDO CAPÍTULOS...",
         requiresChapters: true
     },
@@ -65,17 +187,58 @@ const MENU_ITEMS = [
         id: "options",
         label: "OPÇÕES",
         icon: "gear",
-        accent: 0x7a7a7a,
+        iconColor: 0xc9cede,
+        accent: 0xc9cede,
         executeText: "ABRINDO OPÇÕES..."
     },
     {
         id: "exit",
         label: "SAIR",
         icon: "exit",
-        accent: 0xff4545,
+        iconColor: 0xff6f9a,
+        accent: 0xff6f9a,
         executeText: "ENCERRANDO SESSAO..."
     }
 ];
+
+// Retângulo com cantos em degrau (pixel art), centrado em (cx, cy).
+function stepPoints(cx, cy, w, h, n) {
+    const l = cx - w / 2;
+    const r = cx + w / 2;
+    const t = cy - h / 2;
+    const b = cy + h / 2;
+    return [
+        [l + 2 * n, t], [r - 2 * n, t], [r - 2 * n, t + n], [r - n, t + n], [r - n, t + 2 * n], [r, t + 2 * n],
+        [r, b - 2 * n], [r - n, b - 2 * n], [r - n, b - n], [r - 2 * n, b - n], [r - 2 * n, b],
+        [l + 2 * n, b], [l + 2 * n, b - n], [l + n, b - n], [l + n, b - 2 * n], [l, b - 2 * n],
+        [l, t + 2 * n], [l + n, t + 2 * n], [l + n, t + n], [l + 2 * n, t + n]
+    ].map(([x, y]) => ({ x, y }));
+}
+
+// Módulo: borda externa, miolo e uma linha interna fina, com o mesmo degrau.
+function drawModule(g, cx, cy, w, h, { border, inner, fill, n = 4, b = 4 }) {
+    g.fillStyle(border, 1).fillPoints(stepPoints(cx, cy, w, h, n), true);
+    g.fillStyle(fill, 1).fillPoints(stepPoints(cx, cy, w - b * 2, h - b * 2, n), true);
+    if (inner !== undefined) {
+        g.lineStyle(1, inner, 0.6).strokePoints(stepPoints(cx, cy, w - b * 2 - 6, h - b * 2 - 6, n), true);
+    }
+}
+
+// Ícone em pixel art: uma sombra deslocada e o desenho por cima.
+function drawPixelIcon(g, grid, cx, cy, px, color, glow = 0xffffff) {
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const x0 = Math.round(cx - (cols * px) / 2);
+    const y0 = Math.round(cy - (rows * px) / 2);
+    const cells = (fn) => grid.forEach((line, r) => [...line].forEach((ch, c) => {
+        if (ch !== ".") fn(ch, x0 + c * px, y0 + r * px);
+    }));
+    g.fillStyle(0x000000, 0.7);
+    cells((_, x, y) => g.fillRect(x + px / 2, y + px / 2, px, px));
+    cells((ch, x, y) => {
+        g.fillStyle(ch === "o" ? glow : color, ch === "o" ? 0.85 : 1).fillRect(x, y, px, px);
+    });
+}
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
@@ -95,6 +258,7 @@ export default class GameScene extends Phaser.Scene {
 
         this.cards = [];
         this.activeCard = null;
+        this.execTagLit = null;
         this.chapterSelect = null;     // a instância da cena volta a cada ida ao menu
         backfillFromScene(localSaveScene());
 
@@ -102,10 +266,9 @@ export default class GameScene extends Phaser.Scene {
         showMenuVideo(this.game.canvas);
         this.events.once("shutdown", () => hideMenuVideo());
 
-        this.drawBackground();
-        this.drawDropZone();
+        this.drawTopBar();
+        this.drawExecTag();
         this.drawMenuCards();
-        this.drawStatusPanel();
         this.registerDragEvents();
 
         // Os capítulos concluídos vêm do espelho local na hora; o servidor pode
@@ -123,52 +286,103 @@ export default class GameScene extends Phaser.Scene {
 
     update() {
         syncMenuVideo(this.game.canvas);
+        // Parado no meio do arraste, o bloco volta a ficar reto aos poucos.
+        const card = this.activeCard;
+        if (card && card.dragging) {
+            card.tilt *= 0.86;
+            card.setAngle(card.tilt);
+            card.lift.dx = LIFT.drag.dx - card.tilt;
+            this.paintLift(card);
+        }
     }
 
-    drawBackground() {
+    // --- Barra superior: duas plaquetas, wordmark e status -----------------
+
+    drawTopBar() {
         // Transparente: quem pinta o fundo é o vídeo atrás do canvas.
         this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
 
-        this.add.rectangle(WORDMARK_POS.x, WORDMARK_POS.y, WORDMARK_WIDTH + 16, WORDMARK_HEIGHT + 14, 0x020307, 1)
-            .setStrokeStyle(2, 0xf7f7f7, 0.5);
-        this.add.image(WORDMARK_POS.x, WORDMARK_POS.y, "menu-wordmark")
+        const plateW = WORDMARK_WIDTH + 28;
+        const plateH = WORDMARK_HEIGHT + 22;
+        const g = this.add.graphics();
+        g.fillStyle(0x000000, 0.5).fillPoints(stepPoints(WORDMARK_POS.x + 6, WORDMARK_POS.y + 7, plateW, plateH, 3), true);
+        drawModule(g, WORDMARK_POS.x, WORDMARK_POS.y, plateW, plateH, { border: UI.grey, inner: UI.cyan, fill: 0x020307, n: 3 });
+        // Detalhe: friso roxo e um traço rosa na base da plaqueta.
+        g.fillStyle(UI.purple, 0.9).fillRect(WORDMARK_POS.x - plateW / 2 + 14, WORDMARK_POS.y + plateH / 2 - 8, 40, 2);
+        g.fillStyle(UI.pink, 0.8).fillRect(WORDMARK_POS.x - plateW / 2 + 58, WORDMARK_POS.y + plateH / 2 - 8, 10, 2);
+        this.add.image(WORDMARK_POS.x, WORDMARK_POS.y - 2, "menu-wordmark")
             .setDisplaySize(WORDMARK_WIDTH, WORDMARK_HEIGHT);
-    }
 
-    // O espaço EXECUTAR é a tela do cubo: o rótulo pisca no meio dela.
-    drawDropZone() {
-        this.dropZoneGraphic = this.add.graphics();
-        this.renderDropZone(false);
-
-        this.dropText = this.add.text(DROP_ZONE.x, DROP_ZONE.y, "EXECUTAR", {
+        this.statusFrame = this.add.graphics();
+        this.statusAccent = UI.grey;
+        this.paintStatus();
+        this.add.text(STATUS_POS.x - STATUS_POS.w / 2 + 30, STATUS_POS.y - STATUS_POS.h / 2 + 13, "STATUS", {
+            fontFamily: "VCR", fontSize: "11px", color: "#b48cff"
+        }).setOrigin(0, 0.5);
+        const led = this.add.rectangle(STATUS_POS.x - STATUS_POS.w / 2 + 19, STATUS_POS.y - STATUS_POS.h / 2 + 13, 6, 6, UI.pink);
+        this.tweens.add({ targets: led, alpha: 0.25, duration: 650, yoyo: true, repeat: -1 });
+        this.statusText = this.add.text(STATUS_POS.x, STATUS_POS.y + 7, "SELECIONE UM BLOCO", {
             fontFamily: "VCR",
-            fontSize: "24px",
-            color: "#d9e9f2"
+            fontSize: "19px",
+            color: "#f7f7f7",
+            align: "center",
+            wordWrap: { width: STATUS_POS.w - 36 }
         }).setOrigin(0.5);
-        this.tweens.add({ targets: this.dropText, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     }
 
-    renderDropZone(isArmed) {
-        const g = this.dropZoneGraphic;
-        const left = DROP_ZONE.x - DROP_ZONE.width / 2;
-        const top = DROP_ZONE.y - DROP_ZONE.height / 2;
-        const right = left + DROP_ZONE.width;
-        const bottom = top + DROP_ZONE.height;
+    paintStatus() {
+        const g = this.statusFrame;
         g.clear();
-        if (isArmed) {
-            // Card em cima do cubo: a tela acende.
-            g.fillStyle(0x4ad6ff, 0.16).fillRect(left, top, DROP_ZONE.width, DROP_ZONE.height);
-            g.lineStyle(3, 0xf7f7f7, 1).strokeRect(left - 3, top - 3, DROP_ZONE.width + 6, DROP_ZONE.height + 6);
-            return;
-        }
-        // Parado: só os cantos, em ciano, marcando onde soltar.
-        const c = 26;
-        g.lineStyle(3, 0x4ad6ff, 0.85);
-        [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]].forEach(([x, y, dx, dy]) => {
-            g.lineBetween(x - dx * 6, y - dy * 6, x + dx * c, y - dy * 6);
-            g.lineBetween(x - dx * 6, y - dy * 6, x - dx * 6, y + dy * c);
+        g.fillStyle(0x000000, 0.5).fillPoints(stepPoints(STATUS_POS.x + 6, STATUS_POS.y + 7, STATUS_POS.w, STATUS_POS.h, 3), true);
+        drawModule(g, STATUS_POS.x, STATUS_POS.y, STATUS_POS.w, STATUS_POS.h, {
+            border: this.statusAccent, inner: UI.cyan, fill: UI.body, n: 3
         });
     }
+
+    // A plaqueta do status acende na cor do bloco executado.
+    flashStatus(color) {
+        this.statusAccent = color;
+        this.paintStatus();
+        this.time.delayedCall(600, () => {
+            this.statusAccent = UI.grey;
+            this.paintStatus();
+        });
+    }
+
+    // --- Etiqueta EXECUTAR (abaixo do cubo; o cubo em si não é tocado) -----
+
+    drawExecTag() {
+        this.execTag = this.add.container(EXEC_TAG.x, EXEC_TAG.y);
+        this.execTagFrame = this.add.graphics();
+        this.execTagArrow = this.add.graphics();
+        this.execTagText = this.add.text(9, 0, "EXECUTAR", {
+            fontFamily: "VCR", fontSize: "15px", color: "#c9cede"
+        }).setOrigin(0.5);
+        this.execTag.add([this.execTagFrame, this.execTagArrow, this.execTagText]);
+        this.setExecTag(false);
+    }
+
+    // Acesa quando um bloco está sobre o cubo (ou acabou de encaixar).
+    setExecTag(lit) {
+        if (this.execTagLit === lit) return;
+        this.execTagLit = lit;
+        const g = this.execTagFrame;
+        g.clear();
+        g.fillStyle(0x000000, 0.5).fillPoints(stepPoints(4, 5, EXEC_TAG.w, EXEC_TAG.h, 2), true);
+        drawModule(g, 0, 0, EXEC_TAG.w, EXEC_TAG.h, {
+            border: lit ? UI.cyan : UI.grey, fill: UI.body, n: 2, b: 3
+        });
+        this.execTagArrow.clear();
+        drawPixelIcon(this.execTagArrow, ICONS.arrowUp, -EXEC_TAG.w / 2 + 18, 0, 3, lit ? UI.cyan : UI.pink);
+        this.execTagText.setColor(lit ? "#ffffff" : "#c9cede");
+        this.tweens.killTweensOf(this.execTag);
+        this.execTag.setScale(1);
+        if (lit) {
+            this.tweens.add({ targets: this.execTag, scale: 1.08, duration: 90, yoyo: true });
+        }
+    }
+
+    // --- Blocos -------------------------------------------------------------
 
     drawMenuCards() {
         const temSave = hasLocalSave();
@@ -191,135 +405,164 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
+    // Um bloco é um MÓDULO: a sombra fica no chão e o corpo (`lifted`) sobe
+    // quando o cursor passa ou quando ele é arrastado.
     createCard(x, y, item) {
         const card = this.add.container(x, y).setScale(CARD_SCALE);
-        card.setSize(CARD_WIDTH, CARD_HEIGHT);
+        card.setSize(CARD_W, CARD_H);
         card.originalX = x;
         card.originalY = y;
         card.floatDelay = Phaser.Math.Between(0, 700);
-        card.floatX = Phaser.Math.Between(-8, 8);
-        card.floatY = Phaser.Math.Between(-8, 8);
+        card.floatX = Phaser.Math.Between(-5, 5);
+        card.floatY = Phaser.Math.Between(-5, 5);
         card.item = item;
+        card.mode = "idle";
+        card.tilt = 0;
+        card.lift = { ...LIFT.idle };
 
-        const shadow = this.add.rectangle(10, 12, CARD_WIDTH, CARD_HEIGHT, 0x000000, 0.7).setOrigin(0.5);
-        const outer = this.add.rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, item.accent, 1).setOrigin(0.5);
-        const inner = this.add.rectangle(0, 0, CARD_WIDTH - 14, CARD_HEIGHT - 14, 0x111111, 1).setOrigin(0.5);
-        const face = this.add.rectangle(0, -16, CARD_WIDTH - 36, CARD_HEIGHT - 72, 0x050505, 1).setOrigin(0.5);
-
-        const label = this.add.text(0, 82, item.label, {
+        card.shadow = this.add.graphics();
+        card.lifted = this.add.container(0, 0);
+        card.frame = this.add.graphics();
+        const details = this.add.graphics();
+        this.drawCardDetails(details, item);
+        const label = this.add.text(0, 50, item.label, {
             fontFamily: "VCR",
-            fontSize: "25px",
-            color: "#f7f7f7",
+            fontSize: "22px",
+            color: "#eef1f8",
             align: "center"
         }).setOrigin(0.5);
+        card.led = this.add.rectangle(56, -80, 6, 6, UI.pink);
+        card.lifted.add([card.frame, details, label, card.led]);
+        card.add([card.shadow, card.lifted]);
+        card.ledPulse = this.tweens.add({
+            targets: card.led, alpha: 0.3, duration: Phaser.Math.Between(600, 900),
+            delay: Phaser.Math.Between(0, 600), yoyo: true, repeat: -1
+        });
+        this.paintFrame(card);
+        this.paintLift(card);
 
-        card.add([shadow, outer, inner, face]);
-        this.drawCardIcon(card, item);
-        card.add(label);
-
-        const dragArea = this.add.rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0xffffff, 0.001).setOrigin(0.5);
+        const dragArea = this.add.rectangle(0, 0, CARD_W, CARD_H + 12, 0xffffff, 0.001).setOrigin(0.5);
         dragArea.cardOwner = card;
         card.add(dragArea);
-
         dragArea.setInteractive();
         this.input.setDraggable(dragArea);
+        dragArea.on("pointerover", () => this.hoverCard(card, true));
+        dragArea.on("pointerout", () => this.hoverCard(card, false));
         this.startCardFloat(card);
 
         return card;
     }
 
-    drawCardIcon(card, item) {
-        const icon = this.add.graphics();
-        icon.lineStyle(8, item.accent, 1);
-        icon.fillStyle(item.accent, 1);
-
-        if (item.icon === "play") {
-            icon.fillTriangle(-32, -54, -32, 28, 42, -12);
-            icon.lineStyle(4, 0x000000, 1);
-            icon.strokeTriangle(-32, -54, -32, 28, 42, -12);
-        }
-
-        if (item.icon === "gear") {
-            icon.strokeCircle(0, -16, 34);
-            icon.strokeCircle(0, -16, 11);
-            for (let i = 0; i < 8; i += 1) {
-                const angle = Phaser.Math.DegToRad(i * 45);
-                const x = Math.cos(angle) * 44;
-                const y = -16 + Math.sin(angle) * 44;
-                icon.fillRect(x - 6, y - 6, 12, 12);
-            }
-        }
-
-        if (item.icon === "disk") {
-            // Disquete: o ícone do save.
-            icon.lineStyle(6, item.accent, 1);
-            icon.strokeRect(-38, -50, 76, 76);
-            icon.fillRect(-20, -50, 40, 26);
-            icon.lineStyle(4, 0x000000, 1);
-            icon.strokeRect(-8, -46, 12, 18);
-            icon.lineStyle(6, item.accent, 1);
-            icon.strokeRect(-26, -4, 52, 30);
-        }
-
-        if (item.icon === "list") {
-            // Lista de capítulos: três linhas com o marcador na frente.
-            [-40, -14, 12].forEach((y) => {
-                icon.fillRect(-38, y - 6, 12, 12);
-                icon.fillRect(-16, y - 4, 54, 8);
-            });
-        }
-
-        if (item.icon === "exit") {
-            icon.strokeRect(-44, -58, 62, 86);
-            icon.lineBetween(-4, -14, 50, -14);
-            icon.lineBetween(28, -38, 52, -14);
-            icon.lineBetween(28, 10, 52, -14);
-            icon.fillRect(-30, -20, 8, 8);
-        }
-
-        card.add(icon);
+    // O que não muda com o estado: tela do ícone com scanlines, friso roxo,
+    // parafusos, plaqueta do nome e o ícone.
+    drawCardDetails(g, item) {
+        g.fillStyle(UI.purple, 0.85).fillRect(-CARD_W / 2 + 14, -CARD_H / 2 + 10, 46, 2);
+        g.fillStyle(UI.pink, 0.7).fillRect(-CARD_W / 2 + 64, -CARD_H / 2 + 10, 10, 2);
+        g.fillStyle(UI.greyDark, 1).fillRect(-68, -94, 136, 116);
+        g.fillStyle(UI.screen, 1).fillRect(-66, -92, 132, 112);
+        g.fillStyle(0x161a26, 0.6);
+        for (let y = -90; y < 20; y += 4) g.fillRect(-66, y, 132, 1);
+        drawPixelIcon(g, ICONS[item.icon], 0, -36, 6, item.iconColor);
+        g.fillStyle(UI.plate, 1).fillRect(-74, 34, 148, 32);
+        g.fillStyle(UI.greyDark, 1).fillRect(-74, 34, 148, 2);
+        g.fillStyle(0x3a3e4c, 1);
+        [[-80, -101], [77, -101], [-80, 98], [77, 98]].forEach(([x, y]) => g.fillRect(x, y, 4, 4));
     }
 
-    drawStatusPanel() {
-        this.statusBox = this.add.rectangle(STATUS_POS.x, STATUS_POS.y, STATUS_POS.w, 54, 0x0b0b0b, 0.82)
-            .setStrokeStyle(2, 0x7a7a7a, 0.7);
+    // Borda pelo estado: cinza parado, ciano em uso, branca no instante do encaixe.
+    paintFrame(card) {
+        const m = card.mode;
+        const border = m === "snap" ? UI.white : m === "idle" ? UI.grey : UI.cyan;
+        const inner = m === "armed" ? UI.white : UI.cyan;
+        const g = card.frame;
+        g.clear();
+        // Conector na base: os dentes que "entram" no encaixe.
+        const teeth = m === "armed" || m === "snap" ? UI.cyan : UI.teeth;
+        for (let i = 0; i < 8; i += 1) {
+            g.fillStyle(teeth, 1).fillRect(-52 + i * 14, CARD_H / 2 - 2, 8, 8);
+        }
+        drawModule(g, 0, 0, CARD_W, CARD_H, { border, inner, fill: UI.body });
+    }
 
-        this.statusText = this.add.text(STATUS_POS.x, STATUS_POS.y, "SELECIONE UM BLOCO", {
-            fontFamily: "VCR",
-            fontSize: "20px",
-            color: "#f7f7f7",
-            align: "center",
-            wordWrap: { width: STATUS_POS.w - 24 }
-        }).setOrigin(0.5);
+    // Corpo levantado e sombra deslocada (dura, sem desfoque: é pixel art).
+    paintLift(card) {
+        const l = card.lift;
+        card.lifted.y = -l.y;
+        card.shadow.clear()
+            .fillStyle(0x000000, l.alpha)
+            .fillPoints(stepPoints(l.dx, l.dy, CARD_W, CARD_H + 8, 4), true);
+    }
+
+    tweenLift(card, target, duration, ease = "Sine.easeOut") {
+        this.tweens.killTweensOf(card.lift);
+        this.tweens.add({
+            targets: card.lift, ...target, duration, ease,
+            onUpdate: () => this.paintLift(card)
+        });
+    }
+
+    setMode(card, mode) {
+        if (card.mode === mode) return;
+        card.mode = mode;
+        this.paintFrame(card);
+    }
+
+    // Cursor em cima: o módulo sobe e a sombra se afasta.
+    hoverCard(card, on) {
+        if (card.dragging || card.busy) return;
+        this.setMode(card, on ? "hover" : "idle");
+        this.tweenLift(card, on ? LIFT.hover : LIFT.idle, 140);
     }
 
     registerDragEvents() {
         this.input.on("dragstart", (pointer, target) => {
             const card = target.cardOwner;
             this.activeCard = card;
+            card.dragging = true;
+            card.lastX = card.x;
             this.stopCardFloat(card);
             this.children.bringToTop(card);
-            card.setScale(CARD_SCALE * 1.06);
-            card.setAlpha(0.94);
+            // Pegou: um "tranco" de escala, o LED acende ciano e o corpo sobe.
+            this.tweens.killTweensOf(card);
+            this.tweens.add({
+                targets: card, scale: CARD_SCALE * 1.1, duration: 80, ease: "Quad.easeOut",
+                onComplete: () => this.tweens.add({ targets: card, scale: CARD_SCALE * 1.05, duration: 120 })
+            });
+            card.ledPulse.pause();
+            card.led.setFillStyle(UI.cyan).setAlpha(1);
+            this.setMode(card, "drag");
+            this.tweenLift(card, LIFT.drag, 140);
+            Sfx.play(this, "select", 0.35, { detune: 200 });
             this.statusText.setText(`BLOCO: ${card.item.label}`);
         });
 
-        this.input.on("drag", (pointer, target, dragX, dragY) => {
+        this.input.on("drag", (pointer, target) => {
             const card = target.cardOwner;
             const localPoint = card.parentContainer
                 ? card.parentContainer.getLocalPoint(pointer.x, pointer.y)
                 : pointer;
-            card.x = Phaser.Math.Clamp(localPoint.x, (CARD_WIDTH * CARD_SCALE) / 2, WIDTH - (CARD_WIDTH * CARD_SCALE) / 2);
-            card.y = Phaser.Math.Clamp(localPoint.y, (CARD_HEIGHT * CARD_SCALE) / 2, HEIGHT - (CARD_HEIGHT * CARD_SCALE) / 2);
-            this.renderDropZone(this.isInsideDropZone(card.x, card.y));
+            const halfW = (CARD_W * CARD_SCALE) / 2;
+            const halfH = (CARD_H * CARD_SCALE) / 2;
+            card.x = Phaser.Math.Clamp(localPoint.x, halfW, WIDTH - halfW);
+            card.y = Phaser.Math.Clamp(localPoint.y, halfH, HEIGHT - halfH);
+            // Inclina no sentido do movimento; a sombra corre para o outro lado.
+            const dx = card.x - card.lastX;
+            card.lastX = card.x;
+            card.tilt = Phaser.Math.Linear(card.tilt, Phaser.Math.Clamp(dx * 0.9, -MAX_TILT, MAX_TILT), 0.3);
+            card.setAngle(card.tilt);
+            card.lift.dx = LIFT.drag.dx - card.tilt;
+            this.paintLift(card);
+
+            const armed = this.isInsideDropZone(card.x, card.y);
+            this.setMode(card, armed ? "armed" : "drag");
+            this.setExecTag(armed);
         });
 
         this.input.on("dragend", (pointer, target) => {
             const card = target.cardOwner;
+            card.dragging = false;
+            this.activeCard = null;
             const shouldExecute = this.isInsideDropZone(card.x, card.y);
-            card.setScale(CARD_SCALE);
-            card.setAlpha(1);
-            this.renderDropZone(false);
 
             if (shouldExecute) {
                 this.executeCard(card);
@@ -340,27 +583,40 @@ export default class GameScene extends Phaser.Scene {
         );
     }
 
+    // Encaixe: o bloco desce reto no cubo, assenta (amassa e volta), a borda
+    // pisca branca e o LED fica verde. Tudo no bloco; o cubo não muda.
     executeCard(card) {
         // Bloco iniciar/continuar encaixado no espaço EXECUTAR (menu inicial).
         if (card.item.id === "start" || card.item.id === "continue") {
             Sfx.play(this, "crunch");
         }
+        card.busy = true;
         this.stopCardFloat(card);
         const dragArea = card.list.find((child) => child.cardOwner === card);
         dragArea.disableInteractive();
         this.input.setDraggable(dragArea, false);
+        this.setExecTag(true);
+        this.tweenLift(card, LIFT.snap, 180);
 
-        this.dropText.setVisible(false);
+        this.tweens.killTweensOf(card);
         this.tweens.add({
             targets: card,
             x: DROP_ZONE.x,
             y: DROP_ZONE.y - 2,
-            scale: 0.88,
+            angle: 0,
+            scale: SNAP_SCALE,
             duration: 180,
             ease: "Power2",
             onComplete: () => {
+                this.setMode(card, "snap");
+                card.led.setFillStyle(UI.green);
+                this.tweens.add({
+                    targets: card, scaleX: SNAP_SCALE * 1.07, scaleY: SNAP_SCALE * 0.93,
+                    duration: 70, yoyo: true, ease: "Quad.easeOut",
+                    onComplete: () => this.setMode(card, "armed")
+                });
                 this.statusText.setText(card.item.executeText);
-                this.flashDropZone(card.item.accent);
+                this.flashStatus(card.item.accent);
                 this.time.delayedCall(700, () => this.finishExecution(card));
             }
         });
@@ -452,35 +708,25 @@ export default class GameScene extends Phaser.Scene {
         });
     }
 
-    flashDropZone(color) {
-        this.tweens.add({
-            targets: this.dropZoneGraphic,
-            alpha: 0.35,
-            yoyo: true,
-            repeat: 3,
-            duration: 80,
-            onComplete: () => {
-                this.dropZoneGraphic.setAlpha(1);
-                this.renderDropZone(false);
-            }
-        });
-
-        this.statusBox.setStrokeStyle(2, color, 1);
-        this.time.delayedCall(600, () => {
-            this.statusBox.setStrokeStyle(2, 0x7a7a7a, 0.7);
-        });
-    }
-
+    // Volta suave para o lugar, reto, com a sombra assentando.
     returnCard(card, shouldResetStatus = true) {
+        this.setExecTag(false);
+        this.setMode(card, "idle");
+        card.led.setFillStyle(UI.pink);
+        card.ledPulse.resume();
+        this.tweenLift(card, LIFT.idle, 320);
+        this.tweens.killTweensOf(card);
         this.tweens.add({
             targets: card,
             x: card.originalX,
             y: card.originalY,
             scale: CARD_SCALE,
-            duration: 220,
+            angle: 0,
+            duration: 360,
             ease: "Back.easeOut",
             onComplete: () => {
-                this.dropText.setVisible(true);
+                card.busy = false;
+                card.tilt = 0;
                 const dragArea = card.list.find((child) => child.cardOwner === card);
                 dragArea.setInteractive();
                 this.input.setDraggable(dragArea);
@@ -498,7 +744,7 @@ export default class GameScene extends Phaser.Scene {
             targets: card,
             x: card.originalX + card.floatX,
             y: card.originalY + card.floatY,
-            duration: Phaser.Math.Between(1200, 1700),
+            duration: Phaser.Math.Between(1400, 1900),
             delay: card.floatDelay,
             ease: "Sine.easeInOut",
             yoyo: true,
