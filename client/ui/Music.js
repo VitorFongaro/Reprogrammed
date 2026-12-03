@@ -17,14 +17,39 @@ import cap1Url from "../assets/audio/music/cap1_subsolo.mp3";
 import cap2Url from "../assets/audio/music/cap2_terreo.mp3";
 import cap3Url from "../assets/audio/music/cap3_nucleo.mp3";
 import bossUrl from "../assets/audio/music/boss.mp3";
+import adaUrl from "../assets/audio/music/ada.mp3";
 
 const TRACKS = {
     menu: { key: "music-menu", url: menuUrl },   // menu principal
     cap1: { key: "music-cap1", url: cap1Url },   // capítulo 1 (subsolo)
     cap2: { key: "music-cap2", url: cap2Url },   // capítulo 2 (térreo)
     cap3: { key: "music-cap3", url: cap3Url },   // capítulo 3 (núcleo)
-    boss: { key: "music-boss", url: bossUrl }    // embate com o boss de capítulo
+    boss: { key: "music-boss", url: bossUrl },   // embate com o boss de capítulo
+    // Luta final. O começo (calmo) toca uma vez só e o fim baixinho nunca toca:
+    // chegando em `loop.end`, volta para `loop.start` (segundos, medidos onde a
+    // música se repete). Trocou o arquivo, meça de novo.
+    ada: { key: "music-ada", url: adaUrl, loop: { start: 72.435, end: 148.747 } }
 };
+
+const LOOP_MARKER = "loop";
+
+// Volta para o MEIO da faixa em vez do começo. O Phaser agenda a próxima volta
+// com antecedência e conta o tempo a partir do zero do marcador; por isso o
+// `loopTime` é recuado pelo tanto que a volta pula. Sem Web Audio, a faixa
+// só repete inteira.
+function loopFromMiddle(sound, { start, end }) {
+    sound.addMarker({ name: LOOP_MARKER, start: 0, duration: end, config: { loop: true, volume: getMusicVolume() } });
+    if (!sound.createAndStartLoopBufferSource) {
+        return;
+    }
+    sound.createAndStartLoopBufferSource = function () {
+        const when = this.getLoopTime();
+        this.loopTime = when - start;
+        this.loopSource = this.createBufferSource();
+        this.loopSource.playbackRate.setValueAtTime(this.totalRate, 0);
+        this.loopSource.start(Math.max(0, when), start, end - start);
+    };
+}
 
 let current = null;       // Phaser.Sound em execução (ou pausada).
 let currentName = null;
@@ -57,6 +82,10 @@ const Music = {
         Music.stop();
         current = scene.sound.add(track.key, { loop: true, volume: getMusicVolume() });
         currentName = name;
+        const marker = track.loop ? LOOP_MARKER : "";
+        if (track.loop) {
+            loopFromMiddle(current, track.loop);
+        }
 
         // O navegador só libera áudio depois da PRIMEIRA interação do usuário, e o
         // menu é a primeira tela — o contexto costuma estar travado ali. Em vez de
@@ -67,13 +96,13 @@ const Music = {
             const pending = current;
             scene.sound.once("unlocked", () => {
                 if (current === pending) {
-                    pending.play();
+                    pending.play(marker);
                 }
             });
             return;
         }
 
-        current.play();
+        current.play(marker);
     },
 
     // Tema TEMPORÁRIO (o do boss): toca por cima, lembrando qual faixa estava no

@@ -144,7 +144,7 @@ export function adaBattle(profile, { skipIntro = false } = {}) {
         skipIntro,             // nova tentativa: sem a conversa de abertura
         analysisLine: "ADA :: NÚCLEO DA ELYSIUM",
         analysisQuips: [],
-        theme: "boss",
+        theme: "ada",
         reward: null
     };
 }
