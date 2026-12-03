@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import BaseRoomScene from "../chapter1/BaseRoomScene";
 import SaveComputer from "../../objects/SaveComputer";
+import { markChapterCompleted } from "../../state/chapters";
 import EniacBoss from "../../characters/EniacBoss";
 import WitchBoss from "../../characters/WitchBoss";
 import AdaBoss from "../../characters/AdaBoss";
@@ -284,6 +285,8 @@ export default class NucleoScene extends BaseRoomScene {
     winFight() {
         if (this.boss.state !== "down") this.boss.defeat();
         this.setPhase(3);
+        // Fim do jogo: o capítulo 3 fica concluído na seleção do menu.
+        markChapterCompleted(3);
         this.player.setEnabled(false);
         this.time.delayedCall(2600, () => this.playDialogue(VICTORY_SCRIPT, () => {
             this.player.setEnabled(true);

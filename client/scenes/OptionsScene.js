@@ -1,6 +1,5 @@
 import Phaser from "phaser";
-import { API_BASE_URL } from "../config";
-import { setSfxVolume, setMusicVolume } from "../state/audio";
+import { localSettings, changeSetting, flushSettings, syncSettings } from "../state/settings";
 import Sfx from "../ui/Sfx";
 import Music from "../ui/Music";
 import { showMenuVideo, hideMenuVideo, syncMenuVideo } from "../ui/MenuVideo";
@@ -38,7 +37,6 @@ const EXTRA_SHEET_COLS = 4;
 const EXTRA_FRAME = {
     SHIFT: 1 * EXTRA_SHEET_COLS + 0
 };
-const AUTH_STORAGE_KEY = "reprogrammed.auth";
 const MIN_VOLUME = 1;
 const MAX_VOLUME = 100;
 const POINTER_CURSOR = "url('../assets/cursors/pointer.png'), pointer";
@@ -65,10 +63,9 @@ export default class OptionsScene extends Phaser.Scene {
         this.returnTo = data?.returnTo ?? null;
         this.activeTab = "Tela";
         this.tabButtons = [];
-        this.settings = {
-            music_volume: 80,
-            sfx_volume: 80
-        };
+        // O volume que já está valendo, sem esperar o servidor.
+        this.settings = localSettings();
+        this.volumeDrag = null;
         this.settingsMessage = "";
 
         // Aberta por cima de uma sala pausada (via pausa), esta cena precisa
@@ -81,6 +78,9 @@ export default class OptionsScene extends Phaser.Scene {
         this.drawPanel();
         this.renderTabContent();
         this.loadSettings();
+        this.wireVolumeDrag();
+        // Saiu antes de o envio agendado sair: manda já.
+        this.events.once("shutdown", () => flushSettings());
 
         const onEnterFullscreen = () => {
             this.lockEscapeKey();
@@ -444,13 +444,29 @@ export default class OptionsScene extends Phaser.Scene {
         this.createVolumeControl("MÚSICA", "music_volume", -50);
         this.createVolumeControl("EFEITOS SONOROS", "sfx_volume", 55);
 
-        if (this.settingsMessage) {
-            this.panelContent.add(this.add.text(0, 128, this.settingsMessage, {
-                fontFamily: "VCR",
-                fontSize: "16px",
-                color: "#d9d9d9"
-            }).setOrigin(0.5));
-        }
+        this.settingsText = this.add.text(0, 128, this.settingsMessage, {
+            fontFamily: "VCR",
+            fontSize: "16px",
+            color: "#d9d9d9"
+        }).setOrigin(0.5);
+        this.panelContent.add(this.settingsText);
+    }
+
+    // O arraste é da CENA, não da faixa do slider: o ponteiro pode sair dela
+    // sem o volume travar.
+    wireVolumeDrag() {
+        const stop = () => {
+            if (!this.volumeDrag) return;
+            this.volumeDrag = null;
+            this.game.canvas.style.cursor = DEFAULT_CURSOR;
+        };
+        this.input.on("pointermove", (pointer) => {
+            if (!this.volumeDrag) return;
+            if (pointer.isDown) this.volumeDrag(pointer);
+            else stop();
+        });
+        this.input.on("pointerup", stop);
+        this.input.on("pointerupoutside", stop);
     }
 
     createVolumeControl(labelText, field, y) {
@@ -461,7 +477,7 @@ export default class OptionsScene extends Phaser.Scene {
             color: "#d9d9d9"
         }).setOrigin(0, 0.5);
         const minusButton = this.createVolumeButton(-120, 0, "−", () => {
-            this.setVolume(field, this.settings[field] - 1, true);
+            this.setVolume(field, this.settings[field] - 1);
         });
         const track = this.add.rectangle(
             VOLUME_TRACK_X,
@@ -493,7 +509,7 @@ export default class OptionsScene extends Phaser.Scene {
             color: "#f7f7f7"
         }).setOrigin(0.5);
         const plusButton = this.createVolumeButton(350, 0, "+", () => {
-            this.setVolume(field, this.settings[field] + 1, true);
+            this.setVolume(field, this.settings[field] + 1);
         });
 
         control.add([label, minusButton, track, fill, hitArea, valueText, plusButton]);
@@ -514,24 +530,14 @@ export default class OptionsScene extends Phaser.Scene {
                 MIN_VOLUME +
                 (localX / VOLUME_TRACK_WIDTH) * (MAX_VOLUME - MIN_VOLUME)
             );
-            this.setVolume(field, volume, false);
+            this.setVolume(field, volume);
         };
 
         hitArea.on("pointerdown", (pointer) => {
             this.game.canvas.style.cursor = POINTER_CURSOR;
+            this.volumeDrag = updateFromPointer;
             updateFromPointer(pointer);
         });
-        hitArea.on("pointermove", (pointer) => {
-            if (pointer.isDown) {
-                updateFromPointer(pointer);
-            }
-        });
-        const finishDrag = () => {
-            this.game.canvas.style.cursor = DEFAULT_CURSOR;
-            this.saveSettings({ [field]: this.settings[field] });
-        };
-        hitArea.on("pointerup", finishDrag);
-        hitArea.on("pointerupoutside", finishDrag);
     }
 
     createVolumeButton(x, y, text, onClick) {
@@ -553,24 +559,22 @@ export default class OptionsScene extends Phaser.Scene {
         return button;
     }
 
-    setVolume(field, value, shouldSave) {
+    setVolume(field, value) {
         this.settings[field] = Phaser.Math.Clamp(
             Math.round(value),
             MIN_VOLUME,
             MAX_VOLUME
         );
 
-        const control = this.panelContent.list.find((item) => item.field === field);
-        if (control) {
-            this.updateVolumeControl(control);
-        }
+        this.refreshVolumeControls();
+        // Vale na hora; o envio ao servidor vem depois (state/settings.js).
+        changeSetting(field, this.settings[field], (ok) => this.showSettingsResult(ok));
 
         // Reflete o volume dos efeitos no player de SFX na hora (o slider passa a
         // controlar de verdade os sons do jogo) e toca uma AMOSTRA no volume novo,
         // para o usuário OUVIR o ajuste (com throttle, para não empilhar sons no
         // arraste).
         if (field === "sfx_volume") {
-            setSfxVolume(this.settings.sfx_volume);
             if (this.time.now - (this.lastSfxPreviewAt ?? 0) > 140) {
                 this.lastSfxPreviewAt = this.time.now;
                 Sfx.play(this, "select");
@@ -580,12 +584,7 @@ export default class OptionsScene extends Phaser.Scene {
         // Música não precisa de amostra: se estiver tocando, o ajuste já é ouvido
         // na hora na própria faixa.
         if (field === "music_volume") {
-            setMusicVolume(this.settings.music_volume);
             Music.applyVolume();
-        }
-
-        if (shouldSave) {
-            this.saveSettings({ [field]: this.settings[field] });
         }
     }
 
@@ -596,123 +595,28 @@ export default class OptionsScene extends Phaser.Scene {
         control.fill.width = VOLUME_TRACK_WIDTH * progress;
     }
 
-    getAccessToken() {
-        return this.getAuthData()?.accessToken || null;
+    refreshVolumeControls() {
+        this.panelContent.list
+            .filter((item) => item.field)
+            .forEach((control) => this.updateVolumeControl(control));
     }
 
-    getAuthData() {
-        try {
-            return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY)) || null;
-        } catch (error) {
-            return null;
-        }
-    }
-
-    saveAuthData(data) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
-            accessToken: data.session?.access_token || null,
-            refreshToken: data.session?.refresh_token || null,
-            user: data.user || null
-        }));
-    }
-
-    async refreshSession() {
-        const refreshToken = this.getAuthData()?.refreshToken;
-
-        if (!refreshToken) {
-            throw new Error("Sessão expirada. Faça login novamente.");
-        }
-
-        const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ refreshToken })
-        });
-        const data = await response.json().catch(() => null);
-
-        if (!response.ok) {
-            throw new Error(data?.error || "Sessão expirada. Faça login novamente.");
-        }
-
-        this.saveAuthData(data);
-        return data.session.access_token;
-    }
-
-    normalizeSettings(settings) {
-        return {
-            music_volume: Phaser.Math.Clamp(
-                Math.round(Number(settings?.music_volume) || 80),
-                MIN_VOLUME,
-                MAX_VOLUME
-            ),
-            sfx_volume: Phaser.Math.Clamp(
-                Math.round(Number(settings?.sfx_volume) || 80),
-                MIN_VOLUME,
-                MAX_VOLUME
-            )
-        };
-    }
-
-    async requestSettings(method = "GET", payload, allowRefresh = true) {
-        const token = this.getAccessToken();
-        const response = await fetch(`${API_BASE_URL}/game/settings`, {
-            method,
-            headers: {
-                ...(payload ? { "Content-Type": "application/json" } : {}),
-                Authorization: `Bearer ${token}`
-            },
-            ...(payload ? { body: JSON.stringify(payload) } : {})
-        });
-        const data = await response.json().catch(() => null);
-
-        if (response.status === 401 && allowRefresh) {
-            await this.refreshSession();
-            return this.requestSettings(method, payload, false);
-        }
-
-        if (!response.ok) {
-            if (response.status === 404) {
-                throw new Error("Reinicie o backend para carregar as novas rotas.");
-            }
-
-            throw new Error(data?.error || "Não foi possível acessar as configurações.");
-        }
-
-        return data.settings;
-    }
-
+    // A resposta do servidor só atualiza os controles que já estão na tela:
+    // recriá-los no meio de um arraste soltava o slider da mão do jogador.
     async loadSettings() {
-        try {
-            this.settings = this.normalizeSettings(await this.requestSettings());
-            this.settingsMessage = "";
-            // Aplica os volumes salvos ao áudio que já está no ar.
-            setSfxVolume(this.settings.sfx_volume);
-            setMusicVolume(this.settings.music_volume);
-            Music.applyVolume();
-        } catch (error) {
-            this.settingsMessage = "NÃO FOI POSSÍVEL CARREGAR";
-        }
-
-        if (this.sys.isActive() && this.activeTab === "Áudio") {
-            this.renderTabContent();
-        }
+        const ok = await syncSettings();
+        Music.applyVolume();
+        if (!this.sys.isActive()) return;
+        this.settings = localSettings();
+        this.refreshVolumeControls();
+        this.showSettingsResult(ok);
     }
 
-    async saveSettings(changes) {
-        try {
-            this.settings = this.normalizeSettings(
-                await this.requestSettings("PATCH", changes)
-            );
-            this.settingsMessage = "";
-        } catch (error) {
-            console.error("Erro ao salvar configurações:", error);
-            this.settingsMessage = error.message || "ERRO AO SALVAR";
-        }
-
-        if (this.sys.isActive() && this.activeTab === "Áudio") {
-            this.renderTabContent();
+    showSettingsResult(ok) {
+        if (!this.sys.isActive()) return;
+        this.settingsMessage = ok ? "" : "SEM CONEXÃO: VOLUME SALVO SÓ NESTE NAVEGADOR";
+        if (this.activeTab === "Áudio" && this.settingsText?.active) {
+            this.settingsText.setText(this.settingsMessage);
         }
     }
 

@@ -11,7 +11,9 @@
 
 export const CHAPTERS = [
     { number: 1, title: "SUBSOLO", topic: "VARIÁVEIS", start: "cap1-porao", intro: "intro-scene", reward: "cache" },
-    { number: 2, title: "TÉRREO", topic: "CONDICIONAIS", start: "cap2-recepcao", reward: "chip-repeticoes" }
+    { number: 2, title: "TÉRREO", topic: "CONDICIONAIS", start: "cap2-recepcao", reward: "chip-repeticoes" },
+    // Último capítulo: a ADA não larga melhoria (não há capítulo seguinte).
+    { number: 3, title: "NÚCLEO", topic: "REPETIÇÕES", start: "cap3-montagem" }
 ];
 
 export function chapterDef(number) {
