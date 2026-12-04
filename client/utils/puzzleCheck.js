@@ -134,6 +134,13 @@ export function checkShape(puzzle, spec) {
     (spec.briefingForbids ?? []).filter((p) => briefingText.includes(p)).forEach((p) => {
         problems.push(`o briefing entrega a comparação ("${p}"): diga só o objetivo, sem dizer qual comparação usar`);
     });
+    // Enunciado que contraria a regra da sala (ex.: pedir valor exato quando passar também vale).
+    const { briefingRequires, briefingRejects } = spec;
+    if (briefingRequires && !briefingRequires.any.some((p) => briefingText.includes(p))) {
+        problems.push(briefingRequires.fix);
+    }
+    const wrong = (briefingRejects?.any ?? []).find((p) => briefingText.includes(p));
+    if (wrong) problems.push(`o briefing diz "${wrong}" e isso está errado: ${briefingRejects.fix}`);
     // Termo técnico no enunciado vira aula: o jogador descobre a estrutura pela situação.
     TECH_WORDS.filter((w) => new RegExp(`\\b${w}\\b`).test(briefingText)).forEach((w) => {
         problems.push(`o briefing usa o termo técnico "${w}": descreva a situação da sala, sem nomear estrutura nem tipo de dado`);

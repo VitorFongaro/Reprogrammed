@@ -354,8 +354,18 @@ export const AI_SPECS = {
             "O ponto de abertura é um número só, o mesmo para todas as travas, e aparece escrito no briefing. O programa certo é enquanto nivel < PONTO : nivel = nivel + passo.",
             "Pelo menos uma trava cai EXATAMENTE no ponto durante a carga (separa < de <=) e pelo menos uma PASSA do ponto sem cair nele (é a que deixa != girando para sempre).",
             "Pelo menos uma trava precisa de várias voltas, e as travas têm potências diferentes.",
-            "Nas iscas (op), inclua != e <=. O briefing diz o objetivo e o ponto, mas não escreve o código nem qual comparação usar."
+            "Nas iscas (op), inclua != e <=. O briefing diz o objetivo e o ponto, mas não escreve o código nem qual comparação usar.",
+            "A trava abre quando o nível chega ao ponto OU PASSA dele: o briefing diz isso com \"PONTO ou mais\". Nunca diga que a carga tem de ser exata nem que passar do ponto trava ou dá errado."
         ],
+        // Passar do ponto também abre: enunciado que diz o contrário ensina a regra errada.
+        briefingRequires: {
+            any: ["ou mais", "ou passa"],
+            fix: "o briefing precisa dizer que a trava abre quando o nível chega ao ponto ou passa dele: escreva \"PONTO ou mais\", com o número no lugar de PONTO"
+        },
+        briefingRejects: {
+            any: ["exat", "se passar", "passar de", "sem passar", "não passe", "não pode passar", "não ultrapass", "se ultrapass", "ultrapassar", "nem mais", "operador"],
+            fix: "passar do ponto também abre a trava. Não peça carga exata, não diga que passar do ponto dá errado e não fale em operador"
+        },
         sanity: (tests) => {
             const off = tests.find((t) => t.expect.nivel < t.given.nivel || (t.expect.nivel - t.given.nivel) % t.given.passo !== 0);
             if (off) return `a trava ${off.label ?? ""} terminou em ${off.expect.nivel}, que não sai de ${off.given.nivel} somando ${off.given.passo} por volta: o corpo tem de ser nivel = nivel + passo`;
