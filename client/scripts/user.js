@@ -367,7 +367,8 @@ resetButton.addEventListener('click', () => pedirConfirmacao(true));
 resetNo.addEventListener('click', () => pedirConfirmacao(false));
 resetYes.addEventListener('click', zerarProgresso);
 
-setActivePanel('progress');
+// O menu da conta, na página inicial, abre direto no histórico com #ia.
+setActivePanel(window.location.hash === '#ia' ? 'ai' : 'progress');
 carregarProgresso();
 
 if (isLoggedIn()) {

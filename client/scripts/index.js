@@ -37,10 +37,8 @@ function resolvePageIcon(path) {
 
 const modal = document.getElementById('modal');
 const teamContent = document.getElementById('team-content');
-const contactContent = document.getElementById('contact-content');
 const accountContent = document.getElementById('account-content');
 const teamButton = document.getElementById('team-button');
-const contactButton = document.getElementById('contact-button');
 const profileButton = document.getElementById('profile-button');
 const profileDropdown = document.getElementById('profile-dropdown');
 const logoutButton = document.getElementById('logout-button');
@@ -171,7 +169,6 @@ const showLoginRequired = () => {
     modal.style.display = 'flex';
     accountContent.style.display = 'block';
     teamContent.style.display = 'none';
-    contactContent.style.display = 'none';
     accountMenu.style.display = 'none';
     loginRequiredPanel.style.display = 'block';
     loginPanel.style.display = 'none';
@@ -377,14 +374,6 @@ const setActiveSection = (sectionName, shouldScroll = false) => {
 teamButton.addEventListener('click', () => {
     modal.style.display = 'flex';
     teamContent.style.display = 'block';
-    contactContent.style.display = 'none';
-    accountContent.style.display = 'none';
-});
-
-contactButton.addEventListener('click', () => {
-    modal.style.display = 'flex';
-    contactContent.style.display = 'block';
-    teamContent.style.display = 'none';
     accountContent.style.display = 'none';
 });
 
@@ -400,7 +389,6 @@ profileButton.addEventListener('click', (event) => {
     modal.style.display = 'flex';
     accountContent.style.display = 'block';
     teamContent.style.display = 'none';
-    contactContent.style.display = 'none';
     showAccountMenu();
 });
 
@@ -460,7 +448,6 @@ alertCloseButton.addEventListener('click', () => {
 closeModal.addEventListener('click', () => {
     modal.style.display = 'none';
     teamContent.style.display = 'none';
-    contactContent.style.display = 'none';
     accountContent.style.display = 'none';
     showAccountMenu();
 });
