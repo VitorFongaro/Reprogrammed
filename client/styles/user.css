@@ -516,3 +516,36 @@ main {
     color: #7a8099;
     margin-top: 6px;
 }
+
+/* Histórico da IA */
+.ai-row {
+    padding: 18px 0;
+    border-bottom: 1px solid rgba(122, 122, 122, 0.22);
+}
+
+.ai-row:first-child {
+    padding-top: 0;
+}
+
+.ai-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.ai-row .panel-line {
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.ai-row .ai-briefing {
+    padding-left: 12px;
+    border-left: 3px solid #4ad6ff;
+}
+
+.ai-ok {
+    color: #51e36b;
+}
+
+.ai-fail {
+    color: #ff8c8c;
+}

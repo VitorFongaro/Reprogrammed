@@ -306,6 +306,77 @@ export const getPerformance = async (userId, accessToken) => {
   };
 };
 
+// =========================================================
+// HISTÓRICO DA IA (página do jogador)
+//
+// O que a IA gerou para este jogador (ai_analysis_logs). Vai o enunciado, mas
+// nunca a solução nem as peças: a página não pode entregar a resposta.
+// =========================================================
+
+const AI_HISTORY_LIMIT = 100;
+
+// Motivos das versões recusadas ANTES da aceita. O rastro só existe no resumo:
+// "... Tentativas: modelo: motivo | modelo: motivo | modelo: aceito".
+const rejectedVersions = (summary) => {
+  const trace = (summary ?? '').split('Tentativas: ')[1];
+
+  if (!trace) {
+    return [];
+  }
+
+  return trace
+    .split(' | ')
+    .map((step) => step.replace(/^gemini[^:]*: /, ''))
+    .filter((step) => step !== 'aceito');
+};
+
+export const getAiHistory = async (userId, accessToken) => {
+  const client = createUserSupabaseClient(accessToken);
+  const countLogs = () => client
+    .from('ai_analysis_logs')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .not('accepted', 'is', null);
+
+  const [logs, total, accepted] = await Promise.all([
+    client
+      .from('ai_analysis_logs')
+      .select('id, topic, accepted, previous_difficulty, suggested_difficulty, accuracy_snapshot, attempts_snapshot, latency_ms, problems, analysis_summary, generated_puzzle, created_at, puzzles(title)')
+      .eq('user_id', userId)
+      .not('accepted', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(AI_HISTORY_LIMIT),
+    countLogs(),
+    countLogs().eq('accepted', true)
+  ]);
+
+  const falha = [logs, total, accepted].find((r) => r.error);
+
+  if (falha) {
+    throw mapProgressError(falha.error, 'Nao foi possivel carregar o historico da IA.');
+  }
+
+  return {
+    total: total.count ?? 0,
+    accepted: accepted.count ?? 0,
+    items: (logs.data ?? []).map((row) => ({
+      id: row.id,
+      title: row.puzzles?.title ?? row.generated_puzzle?.title ?? 'Desafio',
+      topic: row.topic,
+      accepted: row.accepted,
+      from: row.previous_difficulty,
+      to: row.suggested_difficulty,
+      accuracy: Number(row.accuracy_snapshot ?? 0),
+      attempts: row.attempts_snapshot ?? 0,
+      latencyMs: row.latency_ms,
+      briefing: row.accepted ? [row.generated_puzzle?.briefing ?? []].flat() : [],
+      rejected: row.accepted ? rejectedVersions(row.analysis_summary) : [],
+      problems: row.accepted ? null : row.problems,
+      createdAt: row.created_at
+    }))
+  };
+};
+
 export const getUserSettings = async (userId, accessToken) => {
   const client = createUserSupabaseClient(accessToken);
   const { data, error } = await client

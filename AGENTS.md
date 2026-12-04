@@ -244,7 +244,7 @@ Monorepo com dois pacotes independentes (não há `package.json` na raiz):
 - `routes/` → `controllers/` → `services/`. `middlewares/authMiddleware.js` valida JWT.
 - `config/supabase.js` — cliente Supabase. Segredos via `.env` (não commitar).
 - Rotas: `/auth` (register, login, refresh, logout, me), `/game` (status, settings GET/PATCH,
-  progress GET/PUT), `/ai` (status; `POST /ai/puzzle`, o gerador de puzzles por IA).
+  progress GET/PUT, ai-history GET: a aba HISTÓRICO DA IA do `user.html`, lida de `ai_analysis_logs` sem a solução), `/ai` (status; `POST /ai/puzzle`, o gerador de puzzles por IA).
 
 **Auth:** JWT Bearer; no cliente fica em `localStorage` como `reprogrammed.auth`
 (`accessToken` + `refreshToken` + `user`), com refresh automático.

@@ -35,7 +35,7 @@
     <main>
         <aside class="user-sidebar" aria-label="Menu do usuario">
             <button class="sidebar-action active" type="button" data-panel="progress">PROGRESSO</button>
-            <button class="sidebar-action" type="button" data-panel="settings">CONFIGURAÇÕES</button>
+            <button class="sidebar-action" type="button" data-panel="ai">HISTÓRICO DA IA</button>
             <button class="sidebar-action" id="logout-button" type="button">SAIR</button>
         </aside>
 
@@ -99,6 +99,23 @@
                         </div>
 
                         <p class="panel-line" id="reset-result" hidden></p>
+                    </section>
+                </div>
+
+                <div class="panel" id="panel-ai" hidden>
+                    <section class="panel-block">
+                        <h2 class="panel-title">COMO FUNCIONA</h2>
+                        <p class="panel-line panel-dim">
+                            A IA olha o seu desempenho, escolhe a dificuldade e escreve um desafio
+                            para você. Antes de chegar à sala, o jogo testa o desafio. Se ele não
+                            funciona, volta para a IA tentar de novo.
+                        </p>
+                        <p class="panel-line" id="ai-summary">carregando...</p>
+                    </section>
+
+                    <section class="panel-block">
+                        <h2 class="panel-title">DESAFIOS CRIADOS PARA VOCÊ</h2>
+                        <div id="ai-list"></div>
                     </section>
                 </div>
             </div>

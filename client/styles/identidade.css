@@ -314,6 +314,14 @@ html .panel-line {
     color: var(--id-dim);
 }
 
+html .panel-line.panel-warn {
+    color: #ffb347;
+}
+
+html .panel-line.ai-briefing {
+    color: #e7e9f2;
+}
+
 html .user-sidebar {
     background: rgba(12, 12, 18, 0.92);
     border-right-color: var(--id-grey);

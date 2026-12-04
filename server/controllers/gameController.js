@@ -1,6 +1,7 @@
 import {
   clearGameState,
   completeChapter,
+  getAiHistory as loadAiHistory,
   getCompletedChapters,
   getGameState,
   getPerformance,
@@ -58,6 +59,15 @@ export const getPlayerPanel = async (req, res, next) => {
   try {
     const panel = await getPerformance(req.user.id, req.accessToken);
     res.json({ panel });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAiHistory = async (req, res, next) => {
+  try {
+    const history = await loadAiHistory(req.user.id, req.accessToken);
+    res.json({ history });
   } catch (error) {
     next(error);
   }

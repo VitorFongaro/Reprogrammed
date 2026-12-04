@@ -21,6 +21,9 @@ const chapterSummary = document.getElementById('chapter-summary');
 const chapterBar = document.getElementById('chapter-bar');
 const chapterList = document.getElementById('chapter-list');
 const topicList = document.getElementById('topic-list');
+const panelAi = document.getElementById('panel-ai');
+const aiSummary = document.getElementById('ai-summary');
+const aiList = document.getElementById('ai-list');
 
 const TOPIC_NAMES = {
     variables: 'Variáveis',
@@ -46,12 +49,25 @@ const SCENE_NAMES = {
     'cap1-sentinela': 'Capítulo 1 — Arena da Sentinela',
     'cap1-seguranca': 'Capítulo 1 — Sala de Segurança',
     'cap1-corredor': 'Capítulo 1 — Corredor',
-    'cap1-saguao': 'Capítulo 1 — Saguão'
+    'cap1-saguao': 'Capítulo 1 — Saguão',
+    'cap2-recepcao': 'Capítulo 2 — Recepção',
+    'cap2-jardim': 'Capítulo 2 — Jardim de Inverno',
+    'cap2-deposito': 'Capítulo 2 — Depósito',
+    'cap2-expedicao': 'Capítulo 2 — Expedição',
+    'cap2-hall': 'Capítulo 2 — Hall do Relógio',
+    'cap2-corredor': 'Capítulo 2 — Corredor do Térreo',
+    'cap2-elevador': 'Capítulo 2 — Elevador',
+    'cap3-montagem': 'Capítulo 3 — Linha de Montagem',
+    'cap3-refrigeracao': 'Capítulo 3 — Refrigeração',
+    'cap3-datacenter': 'Capítulo 3 — Data Center',
+    'cap3-ponte': 'Capítulo 3 — Ponte de Luz',
+    'cap3-antessala': 'Capítulo 3 — Antessala',
+    'cap3-nucleo': 'Capítulo 3 — Núcleo'
 };
 
 const panelTitles = {
     progress: 'ARQUIVO / PROGRESSO',
-    settings: 'ARQUIVO / CONFIGURAÇÕES'
+    ai: 'ARQUIVO / HISTÓRICO DA IA'
 };
 
 const getAuthData = () => {
@@ -70,6 +86,11 @@ const setActivePanel = (panelName) => {
 
     contentFrameTitle.textContent = panelTitles[panelName] || panelTitles.progress;
     panelProgress.hidden = panelName !== 'progress';
+    panelAi.hidden = panelName !== 'ai';
+
+    if (panelName === 'ai') {
+        carregarHistoricoIa();
+    }
 };
 
 const renderSave = (progress) => {
@@ -180,6 +201,96 @@ const carregarPainel = async () => {
         renderTopics(panel.topics);
     } catch (error) {
         chapterSummary.textContent = `> não foi possível carregar o painel (${error.message})`;
+    }
+};
+
+const novo = (tag, className, text) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
+};
+
+// Por que a IA escolheu essa dificuldade (a regra é a estimateDifficulty do
+// servidor; aqui só se explica o que ela decidiu).
+const motivoDificuldade = (item) => {
+    const nivel = LEVEL_NAMES[item.to] || item.to;
+    const ordem = Object.keys(LEVEL_NAMES);
+    const passo = ordem.indexOf(item.to) - ordem.indexOf(item.from);
+    const tema = TOPIC_NAMES[item.topic] || item.topic;
+
+    if (passo === 0 && item.attempts < 3) {
+        return `Ficou em ${nivel}: ainda havia poucas tentativas em ${tema}.`;
+    }
+
+    const base = `${item.accuracy.toFixed(0)}% de acerto em ${item.attempts} tentativas de ${tema}`;
+    if (passo > 0) {
+        return `Subiu de ${LEVEL_NAMES[item.from]} para ${nivel}: ${base}.`;
+    }
+    if (passo < 0) {
+        const erros = item.accuracy >= 50 ? ', mas com muitos erros por tentativa' : '';
+        return `Desceu de ${LEVEL_NAMES[item.from]} para ${nivel}: ${base}${erros}.`;
+    }
+    return `Ficou em ${nivel}: ${base}.`;
+};
+
+const renderHistoricoIa = ({ total, accepted, items }) => {
+    aiList.innerHTML = '';
+
+    if (!items.length) {
+        aiSummary.textContent = '> nenhum desafio gerado ainda';
+        aiList.appendChild(novo('p', 'panel-line panel-dim',
+            '> a IA começa a criar desafios no capítulo 2, a partir do Jardim de Inverno'));
+        return;
+    }
+
+    const cortado = total > items.length ? ` (mostrando os últimos ${items.length})` : '';
+    aiSummary.textContent = `> ${accepted} de ${total} pedidos viraram um desafio aprovado${cortado}`;
+
+    items.forEach((item) => {
+        const linha = novo('article', 'ai-row', '');
+
+        const head = novo('div', 'topic-head', '');
+        head.append(
+            novo('span', '', item.title),
+            novo('span', item.accepted ? 'ai-ok' : 'ai-fail', item.accepted ? 'APROVADO' : 'RECUSADO')
+        );
+        linha.appendChild(head);
+
+        const tempo = item.latencyMs ? ` · criado em ${(item.latencyMs / 1000).toFixed(1).replace('.', ',')} s` : '';
+        linha.appendChild(novo('p', 'topic-numbers',
+            `${new Date(item.createdAt).toLocaleString('pt-BR')} · dificuldade ${LEVEL_NAMES[item.to] || item.to}${item.accepted ? tempo : ''}`));
+
+        if (item.briefing.length) {
+            linha.appendChild(novo('p', 'panel-line ai-briefing', item.briefing.join(' ')));
+        }
+        linha.appendChild(novo('p', 'panel-line', `> ${motivoDificuldade(item)}`));
+
+        if (!item.accepted) {
+            linha.appendChild(novo('p', 'panel-line panel-warn',
+                `> Nenhuma versão passou a tempo, e o jogo usou um desafio reserva. Motivo: ${item.problems || 'não registrado'}.`));
+        } else if (item.rejected.length) {
+            const n = item.rejected.length;
+            linha.appendChild(novo('p', 'panel-line panel-warn',
+                `> Antes dela, ${n} ${n === 1 ? 'versão foi descartada' : 'versões foram descartadas'}: ${[...new Set(item.rejected)].join('; ')}.`));
+        } else {
+            linha.appendChild(novo('p', 'panel-line panel-dim', '> Passou no teste do jogo na primeira versão.'));
+        }
+
+        aiList.appendChild(linha);
+    });
+};
+
+const carregarHistoricoIa = async () => {
+    if (!isLoggedIn()) {
+        aiSummary.textContent = '> faça login para ver o histórico da IA';
+        return;
+    }
+
+    try {
+        renderHistoricoIa((await apiFetch('/game/ai-history')).history);
+    } catch (error) {
+        aiSummary.textContent = `> não foi possível carregar o histórico (${error.message})`;
     }
 };
 

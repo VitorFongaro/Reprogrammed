@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   deleteProgress,
   gameStatus,
+  getAiHistory,
   getChapters,
   getPlayerPanel,
   getProgress,
@@ -21,6 +22,7 @@ router.put('/progress', requireAuth, saveProgress);
 router.delete('/progress', requireAuth, deleteProgress);
 router.post('/attempts', requireAuth, postAttempt);
 router.get('/performance', requireAuth, getPlayerPanel);
+router.get('/ai-history', requireAuth, getAiHistory);
 router.get('/settings', requireAuth, getSettings);
 router.patch('/settings', requireAuth, updateSettings);
 router.get('/chapters', requireAuth, getChapters);
