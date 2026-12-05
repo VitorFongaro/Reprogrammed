@@ -1,11 +1,12 @@
 import Phaser from "phaser";
 import wordmark from "../assets/images/reprogrammed-wordmark.png";
-import { hasLocalSave, loadLocal, localSaveScene, startNewGame, startFromChapter, save as saveProgress, FIRST_SCENE } from "../state/progress";
+import { hasLocalSave, loadLocal, syncRemoteSave, localSaveScene, startNewGame, startFromChapter, save as saveProgress, FIRST_SCENE } from "../state/progress";
 import { backfillFromScene, completedChapters, syncChapters } from "../state/chapters";
 import { startInventory } from "../data/chapters";
 import ChapterSelect from "../ui/ChapterSelect";
 import Sfx from "../ui/Sfx";
 import Music from "../ui/Music";
+import { syncSettings } from "../state/settings";
 import { showMenuVideo, hideMenuVideo, syncMenuVideo } from "../ui/MenuVideo";
 
 // MENU PRINCIPAL.
@@ -257,6 +258,7 @@ export default class GameScene extends Phaser.Scene {
         Music.play(this, "menu");
 
         this.cards = [];
+        this.pendingRedraw = false;
         this.activeCard = null;
         this.execTagLit = null;
         this.chapterSelect = null;     // a instância da cena volta a cada ida ao menu
@@ -275,13 +277,42 @@ export default class GameScene extends Phaser.Scene {
         // saber de mais algum (outro computador). Se o card CAPÍTULOS precisar
         // aparecer, a fileira é redesenhada.
         const before = completedChapters().length;
+
+        // Volumes: o espelho local pode estar vazio (aba anônima, outro computador)
+        // e o jogo tocaria no padrão até alguém abrir as opções. Busca uma vez
+        // por sessão; a OptionsScene continua conferindo ao abrir.
+        if (!GameScene.settingsSynced) {
+            GameScene.settingsSynced = true;
+            syncSettings().then(() => Music.applyVolume());
+        }
+
+        // O save pode existir só no servidor (aba anônima, outro computador): o
+        // INICIAR espera esta conferência antes de apagar tudo (ver finishExecution).
+        this.saveSync = syncRemoteSave().then((changed) => {
+            if (changed && this.sys.isActive()) {
+                backfillFromScene(localSaveScene());
+                this.redrawCards();
+            }
+            return changed;
+        });
         syncChapters().then((list) => {
-            if (this.sys.isActive() && !this.chapterSelect && (list.length > 0) !== (before > 0)) {
-                this.cards.forEach((card) => card.destroy());
-                this.cards = [];
-                this.drawMenuCards();
+            if (this.sys.isActive() && (list.length > 0) !== (before > 0)) {
+                this.redrawCards();
             }
         });
+    }
+
+    // Redesenha a fileira de blocos (save ou capítulos chegaram do servidor).
+    // Com um bloco em uso ou a seleção de capítulos aberta, espera a volta.
+    redrawCards() {
+        if (this.activeCard || this.chapterSelect || this.cards.some((card) => card.busy)) {
+            this.pendingRedraw = true;
+            return;
+        }
+        this.pendingRedraw = false;
+        this.cards.forEach((card) => card.destroy());
+        this.cards = [];
+        this.drawMenuCards();
     }
 
     update() {
@@ -629,13 +660,16 @@ export default class GameScene extends Phaser.Scene {
         }
 
         if (card.item.id === "start") {
-            this.statusText.setText("JOGO INICIADO");
-            // Jogo novo começa do zero: sem isso, um save carregado antes nesta
-            // mesma sessão deixaria os puzzles marcados como resolvidos. O
-            // startNewGame também zera HP e inventário.
-            startNewGame();
-            this.time.delayedCall(350, () => {
-                this.scene.start("intro-scene");
+            this.statusText.setText("PROCURANDO SAVE...");
+            // Só apaga tudo depois de confirmar que não há save no servidor.
+            this.saveSync.then(() => {
+                if (!this.sys.isActive()) return;
+                if (hasLocalSave()) {
+                    this.statusText.setText("SAVE ENCONTRADO :: USE CONTINUAR");
+                    this.returnCard(card, false);
+                    return;
+                }
+                this.startFreshGame();
             });
             return;
         }
@@ -665,6 +699,17 @@ export default class GameScene extends Phaser.Scene {
         if (card.item.id !== "exit") {
             this.time.delayedCall(800, () => this.returnCard(card, false));
         }
+    }
+
+    startFreshGame() {
+        this.statusText.setText("JOGO INICIADO");
+        // Jogo novo começa do zero: sem isso, um save carregado antes nesta
+        // mesma sessão deixaria os puzzles marcados como resolvidos. O
+        // startNewGame também zera HP e inventário.
+        startNewGame();
+        this.time.delayedCall(350, () => {
+            this.scene.start("intro-scene");
+        });
     }
 
     // CONTINUAR: lê o save do espelho LOCAL (instantâneo) e retoma direto na sala
@@ -727,6 +772,10 @@ export default class GameScene extends Phaser.Scene {
             onComplete: () => {
                 card.busy = false;
                 card.tilt = 0;
+                if (this.pendingRedraw) {
+                    this.redrawCards();
+                    return;
+                }
                 const dragArea = card.list.find((child) => child.cardOwner === card);
                 dragArea.setInteractive();
                 this.input.setDraggable(dragArea);

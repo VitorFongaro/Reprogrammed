@@ -205,7 +205,7 @@ Monorepo com dois pacotes independentes (não há `package.json` na raiz):
     ações por turno, sensores fixos durante a execução), ainda não ligada.
 - `state/settings.js` — volumes na API (`/game/settings`). O valor LOCAL manda: a `OptionsScene` abre com ele,
   a mudança vale na hora e o envio espera o jogador parar de mexer, um pedido por vez. O que não chegou ao
-  servidor fica guardado por conta e é reenviado; leitura do servidor nunca sobrescreve valor não enviado.
+  servidor fica guardado por conta e é reenviado; leitura do servidor nunca sobrescreve valor não enviado. O menu busca os volumes do servidor uma vez por sessão (aba anônima ou outro computador começariam no padrão).
 - `state/audio.js` + `ui/Sfx.js` — **efeitos sonoros** (packs Kenney Interface Sounds e SweetSounds,
   em `assets/audio/*.ogg`; ver docs/ASSETS.md). `Sfx.preload(scene)` no `preload` (já embutido em
   `BlockProgrammingConsole.preload` e `Enemy.preload`) e `Sfx.play(scene, nome, volumeScale?)` no
@@ -434,7 +434,11 @@ nesse caso o save guarda só a cena e deixa a fase nula.
   devolve `{ ok, remote }` para a tela dizer se o "nó de arquivo" recebeu. O snapshot leva
   `scene`, `solvedPuzzles`, `hp` e `inventory` — os dois últimos moram em `state/vitals.js` e
   `state/inventory.js`, e aqui só entram e saem do save, para não haver dois donos da mesma
-  verdade. `startNewGame()` zera os quatro.
+  verdade. `startNewGame()` zera os quatro. O espelho é POR CONTA (`reprogrammed.save.<id>`) e o
+  menu decide CONTINUAR/INICIAR por ele, então ao abrir chama `syncRemoteSave()`, que traz o save
+  do servidor quando ele é mais novo (aba anônima, outro computador) e redesenha os blocos; o
+  INICIAR espera essa conferência, senão o jogo novo sobrescreveria o save remoto no primeiro
+  checkpoint.
 - `BaseRoomScene.create()` chama `enterScene(...)` sozinho — sala nova não precisa fazer nada
   para o save saber onde o jogador está.
 - `PuzzleDevice` com `id` nasce resolvido quando o save diz que foi, e aí chama `onRestore`.

@@ -17,11 +17,14 @@
 // Grava em dois lugares: na API (fonte da verdade, por usuário) e no
 // localStorage (espelho, para o jogo continuar salvando se o backend cair).
 
-import { apiFetch } from "./api.js";
+import { apiFetch, getAuthData } from "./api.js";
 import { getHp, applySavedHp, adoptChapter, resetVitals } from "./vitals.js";
 import { snapshotInventory, applyInventory, resetInventory } from "./inventory.js";
 
-const SAVE_STORAGE_KEY = "reprogrammed.save";
+// Um espelho POR CONTA: compartilhado, quem entrasse com outra conta no mesmo
+// navegador veria o CONTINUAR (e o save) da conta anterior.
+const LEGACY_SAVE_KEY = "reprogrammed.save";
+const saveKey = () => `reprogrammed.save.${getAuthData()?.user?.id ?? "anon"}`;
 
 // Onde um jogo novo começa (a intro leva para cá).
 export const FIRST_SCENE = "cap1-porao";
@@ -103,7 +106,13 @@ export function applySnapshot(data) {
 
 function readLocalSave() {
     try {
-        const raw = JSON.parse(localStorage.getItem(SAVE_STORAGE_KEY));
+        // Espelho antigo, de antes de ser por conta: passa para a conta que entrou.
+        const legacy = localStorage.getItem(LEGACY_SAVE_KEY);
+        if (legacy !== null) {
+            if (localStorage.getItem(saveKey()) === null) localStorage.setItem(saveKey(), legacy);
+            localStorage.removeItem(LEGACY_SAVE_KEY);
+        }
+        const raw = JSON.parse(localStorage.getItem(saveKey()));
         return raw?.scene ? raw : null;
     } catch (error) {
         return null;
@@ -112,7 +121,7 @@ function readLocalSave() {
 
 function writeLocalSave(data) {
     try {
-        localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data));
+        localStorage.setItem(saveKey(), JSON.stringify(data));
     } catch (error) {
         // Sem localStorage (aba anônima, cota cheia): o save remoto ainda vale.
     }
@@ -164,6 +173,30 @@ export function hasLocalSave() {
     return Boolean(readLocalSave());
 }
 
+// Traz o save do SERVIDOR para o espelho local. O menu decide CONTINUAR/INICIAR
+// pelo espelho (é instantâneo), então sem isto uma aba anônima ou outro
+// computador mostrava INICIAR para quem já tem save — e o jogo novo ainda
+// sobrescreveria o save remoto no primeiro checkpoint. Só troca o espelho
+// quando o remoto é mais novo: um local mais novo é save que não chegou à API.
+// Devolve true se o espelho mudou.
+export async function syncRemoteSave() {
+    let remote = null;
+    try {
+        remote = (await apiFetch("/game/progress"))?.progress ?? null;
+    } catch (error) {
+        return false;
+    }
+    if (!remote?.scene) return false;
+
+    const local = readLocalSave();
+    const newer = !local || !local.savedAt || !remote.savedAt
+        || new Date(remote.savedAt) > new Date(local.savedAt);
+    if (!newer) return false;
+
+    writeLocalSave(remote);
+    return true;
+}
+
 // Sala do save local, sem aplicar nada (o menu usa para deduzir capítulos já
 // vencidos por quem jogou antes da seleção de capítulos existir).
 export function localSaveScene() {
@@ -200,7 +233,7 @@ export async function reset() {
 
 export function clearLocalSave() {
     try {
-        localStorage.removeItem(SAVE_STORAGE_KEY);
+        localStorage.removeItem(saveKey());
     } catch (error) {
         // Nada a fazer: sem localStorage não havia espelho para limpar.
     }
