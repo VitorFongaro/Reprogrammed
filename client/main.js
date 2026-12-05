@@ -20,6 +20,7 @@ import ExpedicaoScene from './scenes/chapter2/ExpedicaoScene';
 import HallScene from './scenes/chapter2/HallScene';
 import CorredorTerreoScene from './scenes/chapter2/CorredorTerreoScene';
 import ElevadorScene from './scenes/chapter2/ElevadorScene';
+import ObservatorioScene from './scenes/chapter3/ObservatorioScene';
 import LaboratorioScene from './scenes/chapter2/LaboratorioScene';
 import SalaLeoScene from './scenes/chapter2/SalaLeoScene';
 import DepositoScene from './scenes/chapter2/DepositoScene';
@@ -88,6 +89,7 @@ const config = {
         PonteLuzScene,
         AntessalaScene,
         NucleoScene,
+        ObservatorioScene,
         SalaAdaScene,
         // Overlays por último: renderizam por cima das salas (ver bringToTop).
         PauseMenuScene,

@@ -152,9 +152,9 @@ export function adaBattle(profile, { skipIntro = false } = {}) {
 export default class NucleoScene extends BaseRoomScene {
     constructor() {
         super("cap3-nucleo", {
-            // Até o final existir, a porta depois da luta volta ao menu.
-            nextScene: "game-scene",
-            doorLabel: "[E] SAIR",
+            // Depois da luta, a porta leva ao observatório: o fim do jogo.
+            nextScene: "cap3-observatorio",
+            doorLabel: "[E] OBSERVATÓRIO",
             spawn: SPAWN,
             bounds: { x: 34, y: 140, w: 1212, h: 526 },
             door: DOOR,

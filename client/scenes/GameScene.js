@@ -152,6 +152,9 @@ const ICONS = {
     ]
 };
 
+// Quanto o menu espera o save do servidor antes de mostrar o INICIAR mesmo assim.
+const SAVE_CHECK_MS = 6000;
+
 // INICIAR e CONTINUAR são excludentes: sem save (o jogador nunca começou), só
 // INICIAR aparece; com save, só CONTINUAR. `iconColor` é a cor do ícone; as
 // bordas são as mesmas em todos.
@@ -288,12 +291,31 @@ export default class GameScene extends Phaser.Scene {
 
         // O save pode existir só no servidor (aba anônima, outro computador): o
         // INICIAR espera esta conferência antes de apagar tudo (ver finishExecution).
+        // Sem save local, o bloco nem aparece até ela voltar, para não mostrar
+        // INICIAR e trocar por CONTINUAR segundos depois. Com a API dormindo, ele
+        // aparece depois de SAVE_CHECK_MS (e, clicado, ainda espera a conferência).
         this.saveSync = syncRemoteSave().then((changed) => {
             if (changed && this.sys.isActive()) {
                 backfillFromScene(localSaveScene());
-                this.redrawCards();
             }
             return changed;
+        });
+        const revealSaveCard = () => {
+            if (GameScene.saveChecked) return;
+            GameScene.saveChecked = true;
+            if (this.sys.isActive()) {
+                if (this.statusText.text === "PROCURANDO SAVE...") this.statusText.setText("SELECIONE UM BLOCO");
+                this.redrawCards();
+            }
+        };
+        if (!GameScene.saveChecked) {
+            if (!hasLocalSave()) this.statusText.setText("PROCURANDO SAVE...");
+            this.time.delayedCall(SAVE_CHECK_MS, revealSaveCard);
+        }
+        // Chegou depois do tempo de espera (ou já conferido antes): redesenha se mudou.
+        this.saveSync.then((changed) => {
+            if (!GameScene.saveChecked) revealSaveCard();
+            else if (changed && this.sys.isActive()) this.redrawCards();
         });
         syncChapters().then((list) => {
             if (this.sys.isActive() && (list.length > 0) !== (before > 0)) {
@@ -418,7 +440,10 @@ export default class GameScene extends Phaser.Scene {
     drawMenuCards() {
         const temSave = hasLocalSave();
         const temCapitulo = completedChapters().length > 0;
+        // Ainda conferindo o save no servidor: nem INICIAR nem CONTINUAR.
+        const conferindo = !temSave && !GameScene.saveChecked;
         const items = MENU_ITEMS.filter((item) => (
+            !(conferindo && item.requiresNoSave) &&
             (!item.requiresSave || temSave) && (!item.requiresNoSave || !temSave)
             && (!item.requiresChapters || temCapitulo)
         ));
