@@ -554,6 +554,59 @@ html .modal-content {
     overflow-y: auto;
 }
 
+/* Os autores do jogo, numa faixa embaixo do cartão da artista. */
+html .credits-team {
+    padding: 26px 34px 30px;
+    border-top: 3px solid var(--id-grey);
+    background: var(--id-plate);
+    text-align: center;
+}
+
+html .credits-devs {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    flex-wrap: wrap;
+    margin: 10px 0 16px;
+}
+
+html .credits-dev {
+    min-width: 220px;
+    padding: 16px 22px;
+    border: 3px solid var(--id-grey);
+    background: var(--id-body);
+    box-shadow: var(--id-inner), 6px 6px 0 rgba(0, 0, 0, 0.55);
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+html .credits-dev:hover {
+    transform: translate(-2px, -3px);
+    border-color: var(--id-cyan);
+    box-shadow: var(--id-inner-on), 9px 10px 0 rgba(0, 0, 0, 0.45);
+}
+
+html .credits-dev h3 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    color: #ffffff;
+    text-shadow: 2px 2px 0 var(--id-purple);
+}
+
+html .credits-dev a {
+    color: var(--id-cyan);
+    text-decoration: none;
+}
+
+html .credits-dev a:hover {
+    text-decoration: underline;
+}
+
+html .credits-note {
+    margin: 0;
+    font-size: 14px;
+    color: var(--id-dim);
+}
+
 html .team-artist {
     width: 360px;
     margin: 34px auto 0;
