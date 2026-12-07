@@ -130,7 +130,7 @@ const VICTORY_SCRIPT = [
 // A luta final (BattleScene + scenes/chapter3/AdaFight.js; projeto em
 // docs/batalha_final_ada.md). `profile` é o perfil que a sala já carregou: o
 // ANALISAR da ADA mostra o que ela sabe do jogador.
-export function adaBattle(profile, { skipIntro = false } = {}) {
+export function adaBattle(profile, { skipIntro = false, movement = null } = {}) {
     return {
         name: "ADA",
         maxHp: 200,
@@ -142,6 +142,7 @@ export function adaBattle(profile, { skipIntro = false } = {}) {
         patternDurations: ADA_PATTERN_DURATIONS,
         profile,
         skipIntro,             // nova tentativa: sem a conversa de abertura
+        movement,              // o que a ADA leu do movimento na fase 1 (AdaBoss)
         analysisLine: "ADA :: NÚCLEO DA ELYSIUM",
         analysisQuips: [],
         theme: "ada",
@@ -271,7 +272,7 @@ export default class NucleoScene extends BaseRoomScene {
         this.boss.pauseForBattle();
         this.player.setEnabled(false);
         this.setStatus("");
-        this.scene.launch("cap1-batalha", { config: adaBattle(this.profile, { skipIntro: Boolean(this.retrying) }) });
+        this.scene.launch("cap1-batalha", { config: adaBattle(this.profile, { skipIntro: Boolean(this.retrying), movement: this.boss.movementProfile() }) });
         this.scene.pause();
     }
 

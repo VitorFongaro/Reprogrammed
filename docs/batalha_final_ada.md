@@ -602,3 +602,59 @@ turnos no total, com a fase 4 fora da conta.
 5. C1 (rotação e `inputTurn`), C2 (anel), C3 e C4.
 6. C5 (rotina da ADA) e D1 (console em layout dividido).
 7. Calibragem jogando: vida, dano e a duração de cada padrão.
+
+---
+
+## REFINAMENTO (dez/2026): diagnóstico, plano e o que entrou
+
+Evolução incremental das duas etapas, sem reformular: nenhum ataque saiu, a estrutura das quatro
+fases ficou. Lógica pura nova em `client/utils/adaPatterns.js`, conferida por
+`node tools/ada_padroes_teste.mjs`.
+
+### Diagnóstico — fase 1 (mapa, `characters/AdaBoss.js`)
+
+| ataque | funciona bem | atenção | melhoria | tamanho | prioridade |
+|---|---|---|---|---|---|
+| Julgamento | aviso claro (anel fechando), dois anéis defasados | a fúria só somava um raio | fúria = 3 raios + FRAGMENTAÇÃO da arena (setores apagados, um deles o preferido da Artemis) | média | alta (feito) |
+| Hexágonos | correntes que varrem, leitura boa | fúria = só mais hexágonos | fúria = HEXÁGONO ECO que refaz o caminho dela com 1,5 s de atraso, com o trecho futuro desenhado | média | alta (feito) |
+| Foice | balas paradas que miram depois: boa ideia | fúria = só mais meias-luas | fúria = REFERENCIAL: o campo de balas paradas gira em volta da ADA (avisado por arco e seta) antes de mirar | média | alta (feito) |
+| Pilares | brecha giratória clara | — | mantido; a "ativação de regiões" foi para a sobrescrita | — | — |
+| Laço infinito | espiral que inverte é legível | — | mantido | — | — |
+| (nova) Sobrescrita | — | faltava um golpe de LER UMA ORDEM e de mexer no espaço | grade 5x3; linhas/colunas numeradas aparecem todas de uma vez com o "código" (`2 :: coluna[3] = 0`) e disparam na ordem | média | alta (feito) |
+| Adaptação | — | ela não "estudava" a Artemis | `MovementTracker`: setor onde ela mais fica (só enquanto a ADA ataca/desliza) pressiona a sobrescrita e a fragmentação, sempre com VARREDURA vermelha no setor antes | pequena | média (feito) |
+
+### Diagnóstico — fase 2 (turnos, `scenes/chapter3/AdaFight.js`)
+
+| ataque | funciona bem | atenção | melhoria | tamanho | prioridade |
+|---|---|---|---|---|---|
+| Tamanho da caixa / Velocidade decimal | o painel antecipa tudo | — | mantidos | — | — |
+| Paredes desligadas | a contagem verde é justa | lugar da caixa nova aleatório | a caixa volta do lado OPOSTO ao preferido no mapa | pequena | média (feito) |
+| Se/senão por metade | ramo por lado, ponte | — | o ramo dos RAIOS começa no lado preferido no mapa; a troca de condição passou a ser simétrica | pequena | média (feito) |
+| Ordem dos testes | a reordenação desliza no painel | a consequência na arena não se lia | cada faixa ganha o NOME e a POSIÇÃO na ordem (`1 :: se`, `2 :: senão se`, `fora`), no mesmo estilo das etiquetas da sobrescrita, e trocam junto | pequena | alta (feito) |
+| Regra imposta | ideia forte (a ADA põe condição no SEU botão) | o resultado só aparecia ao apertar ATACAR, e o turno era perdido: parecia arbitrário | `dano` ao vivo no painel durante o turno dela; no menu, o botão mostra `VERDADEIRO`/`FALSO`; falsa, o ATACAR não executa mas NÃO gasta o turno (as outras ações valem) | pequena | alta (feito) |
+| Repita 4 vezes | giro + controles | — | mantido | — | — |
+| Anel | coordenadas polares, saída | sem evolução no turno | ARCO de bloqueio na metade de fora (passa-se por dentro, com W) e a SAÍDA pula para o lado oposto, as duas escritas no painel antes de valer | média | alta (feito) |
+| Para cada lembrança | ótima ideia narrativa | as lembranças se pareciam | nome e sala de cada uma no alto da caixa; o ENIAC volta com as colunas de raio dele (o `spawnLightning` da batalha); a brecha da catraca é a catraca LIBERADA em verde | pequena | alta (feito) |
+| Circuito | modo trilha, saída | — | ilhas das pontes em hexágono (a marca dos HEXÁGONOS do mapa) | pequena | média (feito) |
+| Rotina da ADA | espelho da do jogador | a cura passava despercebida | `+N` verde subindo da barra dela e a linha da rotina acendendo; sem diálogo | pequena | média (feito) |
+| Laço infinito (console) | conceito central preservado | — | mantido; ver "para depois" | — | — |
+
+### Conexão entre as etapas (o que entrou)
+- A ADA LÊ o mapa e usa na batalha: `AdaBoss.movementProfile()` vai para o `config.movement` da
+  `BattleScene` (paredes desligadas, se/senão e o ANALISAR, que diz o lado preferido).
+- Mesma linguagem de ORDEM: as etiquetas numeradas da sobrescrita reaparecem na ordem dos testes.
+- Hexágonos do mapa viram as ilhas do circuito.
+
+### Experimental / para depois
+- Rotação de referencial da ARENA no mapa (câmera): giraria o HUD junto; a fúria da foice gira o
+  campo de balas em vez disso.
+- Laço infinito com a mesma espiral do mapa dentro da caixa, e o console refletindo a peça montada
+  no painel ao vivo.
+- Pilares com ativação de regiões (ficou na sobrescrita, para não acumular regras num golpe só).
+
+### Testes feitos
+- `node tools/ada_padroes_teste.mjs`: setores, leitura de movimento, a sobrescrita sempre alterna
+  linha/coluna e deixa ≥ 8 células livres com dois alvos acesos, a fragmentação sempre deixa saída
+  (500 sementes cada).
+- Build do cliente. O jogo não é testado no navegador por aqui (regra do projeto): a lista do que
+  conferir jogando está no relatório da mudança.

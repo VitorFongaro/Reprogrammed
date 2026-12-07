@@ -154,6 +154,14 @@ const FINALE_TALK = [
     cosmo("Não responde. Vamos sair daqui.")
 ];
 
+// Nome de cada lembrança no "para cada" (de onde ela vem).
+const MEMORY_LABELS = {
+    eniac: "ENIAC :: SALA DE SEGURANÇA",
+    witch: "WITCH :: HALL DO RELÓGIO",
+    catraca: "CATRACA :: RECEPÇÃO",
+    planta: "SAMAMBAIA :: JARDIM"
+};
+
 // O laço que a Artemis reescreve no fim. O da ADA é `!=`: o lote pula o zero e
 // ele nunca termina (a lição da antessala). Os dois casos só passam com `>`.
 const LOOP_PUZZLE = {
@@ -476,7 +484,14 @@ export default class AdaFight {
             this.imposedPending = null;
         }
         if (this.imposedActive) {
-            s.menu.setCaption?.("atacar", `se ${this.imposedActive.text} :`, AMBER_TXT);
+            // A condição já está decidida pelo dano do turno dela: o jogador vê o
+            // resultado ANTES de escolher, no botão e no painel.
+            const rule = this.imposedActive;
+            const dano = s.lastDano ?? 0;
+            const ok = rule.test(dano);
+            s.menu.setCaption?.("atacar", `se ${rule.text} : ${ok ? "VERDADEIRO" : "FALSO"}`, ok ? "#51e36b" : RED_TXT);
+            this.setCode([`se ${rule.text} :`, "    atacar", `dano = ${dano}`, ok ? "condição verdadeira: o golpe sai" : "condição falsa: escolha outra ação"]);
+            this.highlight(0, ok ? "#51e36b" : RED_TXT);
         }
         if (this.phase === 3) {
             s.menu.setCaption?.("atacar", "laço ativo", RED_TXT);
@@ -497,9 +512,11 @@ export default class AdaFight {
         }
         if (this.imposedActive) {
             const ok = this.imposedActive.test(this.s.lastDano ?? 0);
+            // Falsa: o ATACAR não executa, mas o turno NÃO é gasto: as outras
+            // ações continuam valendo (a regra é da ADA, a escolha é do jogador).
+            if (!ok) return { locked: true, message: "> CONDIÇÃO FALSA: o ATACAR não executa. Escolha outra ação." };
             this.imposedActive = null;
             this.s.menu.setCaption?.("atacar", null);
-            if (!ok) return { blocked: true, message: "> CONDIÇÃO FALSA: o golpe não saiu" };
         }
         return null;
     }
@@ -534,6 +551,8 @@ export default class AdaFight {
                 .reduce((a, b) => (!a || b.wrong > a.wrong ? b : a), null);
             if (worst) lines.push(`"Você erra mais em ${names[worst.topic].toLowerCase()}. Eu sei por quê."`);
         }
+        const mv = s.config.movement;
+        if (mv?.side && mv.side !== "centro") lines.push(`MOVIMENTO: você prefere a ${mv.side}. Ela anotou.`);
         lines.push(this.phase === 3
             ? "O laço dela não tem condição de parada. REESCREVER."
             : `INTEGRIDADE DELA: ${pct}%`);
@@ -614,6 +633,11 @@ export default class AdaFight {
                 this.adaRoutineStatus = "DISPAROU";
                 this.updateAdaRoutine(`: +${amount}`);
                 Juice.punch(s, this.adaRoutineText, 1.1, 110);
+                // A execução se vê na barra dela: o número verde sobe de lá, e
+                // a linha da rotina acende em verde por um instante.
+                Juice.popText(s, 640, 44, `+${amount}`, { color: "#51e36b", size: 26, depth: 60 });
+                this.adaRoutineText.setColor("#51e36b");
+                s.time.delayedCall(900, () => this.adaRoutineText?.setColor(RED_TXT));
                 message = `> ROTINA DA ADA DISPAROU: +${amount} de integridade`;
             }
         }
@@ -654,6 +678,8 @@ export default class AdaFight {
         const s = this.s;
         this.tick = null;
         this.ring = null;
+        this.barrier = null;
+        this.exitNext = null;
         this.circuit = null;
         this.bridgeOpen = false;
         this.code.forEach((t, i) => {
@@ -852,7 +878,11 @@ export default class AdaFight {
         });
         // paredes = true: o contorno da caixa nova aparece com contagem.
         s.later(4600, () => {
-            const nx = Phaser.Math.Between(420, 860);
+            // A caixa volta do lado OPOSTO ao que a Artemis preferia no mapa.
+            const side = s.config.movement?.side;
+            const nx = side === "esquerda" ? Phaser.Math.Between(760, 860)
+                : side === "direita" ? Phaser.Math.Between(420, 520)
+                    : Phaser.Math.Between(420, 860);
             const target = { x: nx, y: 415, w: 300, h: 220 };
             const ghost = this.dashedRect(target.x, target.y, target.w, target.h, GREEN, 0.95);
             const count = this.fx(s.add.text(target.x, target.y, "3", {
@@ -928,7 +958,8 @@ export default class AdaFight {
     // ponte abre de tempos em tempos. No meio, a ADA troca < por >=.
     ifElseHalves() {
         const s = this.s;
-        let flipped = false;
+        // O ramo dos RAIOS começa no lado que a Artemis preferia no mapa.
+        let flipped = s.config.movement?.side === "esquerda";
         const draw = () => this.setCode([
             `se alma.x ${flipped ? ">=" : "<"} 640 :`, "    chuva", "senão :", "    raios"
         ]);
@@ -984,7 +1015,7 @@ export default class AdaFight {
             })
         });
         s.later(4400, () => {
-            this.assign(0, "se alma.x >= 640 :", () => { flipped = true; });
+            this.assign(0, `se alma.x ${flipped ? "<" : ">="} 640 :`, () => { flipped = !flipped; });
         });
     }
 
@@ -1006,9 +1037,29 @@ export default class AdaFight {
         };
         const orders = [["cima", "meio"], ["meio", "cima"], ["baixo", "cima"]];
         let o = 0;
+        // Cada faixa leva o nome dela (à esquerda) e a posição na ORDEM dos
+        // testes (à direita, como as etiquetas da sobrescrita no mapa). Quando
+        // a ADA reordena, as etiquetas trocam junto com as linhas.
+        const names = {};
+        const badges = {};
+        Object.entries(bands).forEach(([key, [y0, y1]]) => {
+            const cy = (y0 + y1) / 2;
+            names[key] = this.fx(s.add.text(b.x - b.w / 2 + 10, cy, key.toUpperCase(), {
+                fontFamily: "VCR", fontSize: "13px", color: "#7a8099"
+            }).setOrigin(0, 0.5).setDepth(28));
+            badges[key] = this.fx(s.add.text(b.x + b.w / 2 - 10, cy, "", {
+                fontFamily: "VCR", fontSize: "15px", color: "#ffd6de", backgroundColor: "#2a0710", padding: { x: 5, y: 2 }
+            }).setOrigin(1, 0.5).setDepth(28));
+        });
         const draw = () => {
             const [r1, r2] = orders[o];
             this.setCode([`se ${rules[r1].text}`, `senão se ${rules[r2].text}`, "senão : nada"]);
+            Object.keys(bands).forEach((key) => {
+                const pos = key === r1 ? "1" : key === r2 ? "2" : "-";
+                badges[key].setText(pos === "-" ? "fora" : `${pos} :: ${pos === "1" ? "se" : "senão se"}`)
+                    .setAlpha(pos === "-" ? 0.55 : 1);
+                if (pos !== "-") Juice.punch(s, badges[key], 1.15, 90);
+            });
         };
         draw();
         const tick = () => {
@@ -1049,9 +1100,14 @@ export default class AdaFight {
         const rule = soft
             ? { text: "dano < 4", test: (d) => d < 4 }
             : { text: "dano == 0", test: (d) => d === 0 };
-        this.setCode([`se ${rule.text} :`, "    atacar", "", "regra da ADA: vale no próximo turno"]);
+        this.setCode([`se ${rule.text} :`, "    atacar", "dano = 0", "regra da ADA: vale no seu próximo turno"]);
         this.highlight(0);
         this.imposedPending = rule;
+        // O dano deste turno aparece ao vivo no painel: é ele que decide.
+        this.tick = () => {
+            const dano = Math.max(0, (s.turnStartHp ?? s.hp) - s.hp);
+            this.code[2].setText(`dano = ${dano}`).setColor(rule.test(dano) ? "#51e36b" : RED_TXT);
+        };
         s.spawnTimer = s.time.addEvent({ delay: 430, loop: true, callback: this.safe(() => this.rainIn(s.box, 165)) });
     }
 
@@ -1176,6 +1232,20 @@ export default class AdaFight {
             this.ringGfx = this.fx(s.add.graphics().setDepth(27));
             this.spokes = [];
             s.later(2600, () => { this.exit.open = true; this.highlight(0, "#51e36b"); });
+            // Evolução no meio do turno, sempre escrita no painel antes de valer:
+            // um ARCO de bloqueio que cobre só a metade de FORA do anel (passa-se
+            // por dentro, com W) e, depois, a SAÍDA pulando para o lado oposto.
+            s.later(3600, () => this.assign(3, "barreira = arco externo", () => {
+                this.barrier = { ang: this.ring ? this.ring.ang + Math.PI : 0, w: 0.6, from: s.time.now + 700 };
+            }));
+            s.later(6200, () => {
+                if (!this.exit) return;
+                this.exitNext = this.exit.ang + Math.PI;
+                this.assign(1, "    saida.angulo += 180", () => {
+                    this.exit.ang = this.exitNext;
+                    this.exitNext = null;
+                });
+            });
             s.spawnTimer = s.time.addEvent({
                 delay: 1500, loop: true, callback: this.safe(() => {
                     const base = this.ring.ang + Math.PI + Phaser.Math.FloatBetween(-0.6, 0.6);
@@ -1208,6 +1278,40 @@ export default class AdaFight {
             g.arc(r.cx, r.cy, r.rMax + 10, this.exit.ang - this.exit.w / 2, this.exit.ang + this.exit.w / 2, false);
             g.strokePath();
         }
+        // Para onde a saída vai pular (aviso, enquanto o painel pisca).
+        if (this.exitNext !== null && this.exitNext !== undefined) {
+            g.lineStyle(3, GREEN, 0.35 + 0.3 * Math.sin(time / 60));
+            g.beginPath();
+            g.arc(r.cx, r.cy, r.rMax + 10, this.exitNext - this.exit.w / 2, this.exitNext + this.exit.w / 2, false);
+            g.strokePath();
+        }
+        // Arco de bloqueio: gira ao contrário da saída e cobre a metade externa.
+        if (this.barrier) {
+            const br = this.barrier;
+            br.ang -= 0.55 * dt;
+            const rIn = (r.rMin + r.rMax) / 2;
+            const live = time >= br.from;
+            const spokes = 5;
+            if (!live) {
+                // Aviso: o contorno fino do arco que vai fechar.
+                g.lineStyle(2, 0xff7a8a, 0.5);
+                g.beginPath();
+                g.arc(r.cx, r.cy, rIn, br.ang - br.w / 2, br.ang + br.w / 2, false);
+                g.arc(r.cx, r.cy, r.rMax + 10, br.ang + br.w / 2, br.ang - br.w / 2, true);
+                g.closePath();
+                g.strokePath();
+            } else {
+                // Portão: relâmpagos do pack da metade do anel até a borda de fora.
+                if (!br.beams) br.beams = Array.from({ length: spokes }, () => this.beam());
+                br.beams.forEach((beam, i) => {
+                    const a = br.ang - br.w / 2 + (br.w * i) / (spokes - 1);
+                    this.placeBeam(beam, r.cx + Math.cos(a) * rIn, r.cy + Math.sin(a) * rIn,
+                        r.cx + Math.cos(a) * (r.rMax + 10), r.cy + Math.sin(a) * (r.rMax + 10), 22);
+                });
+            }
+            const inArc = Math.abs(Phaser.Math.Angle.Wrap(r.ang - br.ang)) <= br.w / 2;
+            if (live && inArc && r.r > rIn - 4) s.hurtSoul();
+        }
         // Raios: avisam finos (linha desenhada), ferem como relâmpago do pack, giram.
         this.spokes = this.spokes.filter((sp) => {
             if (time <= sp.until) return true;
@@ -1235,6 +1339,8 @@ export default class AdaFight {
             g.clear();
             this.spokes.forEach((sp) => sp.beam?.destroy());
             this.spokes = [];
+            this.barrier?.beams?.forEach((beam) => beam.destroy());
+            this.barrier = null;
             s.boxGraphics.setVisible(true);
             this.code[0].setText("enquanto alma.no_anel :  falso");
             this.highlight(0, "#51e36b");
@@ -1263,6 +1369,11 @@ export default class AdaFight {
                         .setScale(key === "eniac" ? 2.2 : 1.8).setTint(RED).setAlpha(0.18).setDepth(1));
                     s.tweens.add({ targets: holo, alpha: 0, delay: SEG - 500, duration: 400 });
                 }
+                // O nome da lembrança e de onde ela vem, no alto da caixa.
+                const label = this.fx(s.add.text(s.box.x, s.box.y - s.box.h / 2 - 16, MEMORY_LABELS[key], {
+                    fontFamily: "VCR", fontSize: "15px", color: "#ffd6de", backgroundColor: "#2a0710", padding: { x: 6, y: 2 }
+                }).setOrigin(0.5).setDepth(29));
+                s.tweens.add({ targets: label, alpha: 0, delay: SEG - 450, duration: 300 });
                 this.memoryAttack(key, SEG - 300);
             });
         });
@@ -1273,41 +1384,26 @@ export default class AdaFight {
         const b = s.box;
         const until = s.time.now + ms;
         if (key === "eniac") {
-            const t = s.time.addEvent({ delay: 210, loop: true, callback: this.safe(() => this.rainIn(b, 200)) });
-            s.later(ms, () => t.remove());
-            s.patternTimers.push(t);
+            // A marca do ENIAC: as colunas de raio telegrafadas da luta dele
+            // (a mesma spawnLightning da batalha), com uma chuva fina por cima.
+            const rain = s.time.addEvent({ delay: 420, loop: true, callback: this.safe(() => this.rainIn(b, 190)) });
+            const bolts = s.time.addEvent({ delay: 820, loop: true, callback: this.safe(() => s.spawnLightning()) });
+            s.later(150, () => s.spawnLightning());
+            s.later(ms, () => { rain.remove(); bolts.remove(); });
+            s.patternTimers.push(rain, bolts);
             return;
         }
         if (key === "witch") {
-            // Ponteiros: o das horas lento e longo, o dos minutos rápido e curto.
-            // O relógio do pack (o mesmo da luta dela) marca o eixo; os ponteiros
-            // avisam como linha fina e ferem como relâmpago verde.
+            // A marca da WITCH: a SENTENÇA da luta dela (markSentence da
+            // batalha): um 死 do pack onde a alma está e, a cada duas, onde ela
+            // VAI estar. O ideograma avisa, a caveira fere. O relógio do pack
+            // (o mesmo da fase 2 dela) gira no eixo da caixa.
             s.spawnFx("fx-haste", b.x, b.y, { depth: 25, scale: 1.3 }).setAlpha(0.55);
-            const g = this.fx(s.add.graphics().setDepth(27));
-            const hands = [{ ang: -Math.PI / 2, w: 0.9, len: 140 }, { ang: 0, w: -2.0, len: 95 }];
-            const start = s.time.now;
-            const end = () => {
-                g.clear();
-                hands.forEach((h) => h.beam?.destroy());
-                this.tick = null;
-            };
-            this.tick = (time, delta) => {
-                if (time > until) { end(); return; }
-                g.clear();
-                const live = time - start > 500;
-                hands.forEach((h) => {
-                    h.ang += h.w * (delta / 1000);
-                    const ex = b.x + Math.cos(h.ang) * h.len;
-                    const ey = b.y + Math.sin(h.ang) * h.len;
-                    if (!live) {
-                        g.lineStyle(1, 0x51e3a0, 0.6).lineBetween(b.x, b.y, ex, ey);
-                        return;
-                    }
-                    if (!h.beam) h.beam = this.beam(0x51e3a0);
-                    this.placeBeam(h.beam, b.x, b.y, ex, ey, 24);
-                    if (s.soulNearSegment(b.x, b.y, ex, ey, 8)) s.hurtSoul();
-                });
-            };
+            s.sentenceCount = 0;
+            const marks = s.time.addEvent({ delay: 560, loop: true, callback: this.safe(() => s.markSentence()) });
+            s.later(250, () => s.markSentence());
+            s.later(ms, () => marks.remove());
+            s.patternTimers.push(marks);
             return;
         }
         if (key === "catraca") {
@@ -1322,6 +1418,9 @@ export default class AdaFight {
                         const gx = b.x + Math.sin(phase * 1.7 + i) * (b.w / 2 - 70);
                         this.zone(b.x - b.w / 2, y - 9, gx - 45, y + 9, 450, 350, 0xffd08a);
                         this.zone(gx + 45, y - 9, b.x + b.w / 2, y + 9, 450, 350, 0xffd08a);
+                        // A brecha é a catraca LIBERADA: verde, como na recepção.
+                        const gate = this.fx(s.add.rectangle(gx, y, 90, 18).setStrokeStyle(2, GREEN, 0.9).setDepth(27));
+                        s.later(800, () => gate.destroy());
                     });
                 })
             });
@@ -1331,7 +1430,10 @@ export default class AdaFight {
         }
         // planta: bicos fixos regando; entre os canteiros, seco e seguro.
         const nozzles = [-0.38, -0.13, 0.13, 0.38].map((f) => b.x + b.w * f);
-        nozzles.forEach((x) => this.fx(s.add.circle(x, b.y - b.h / 2 + 6, 5, GREEN, 0.9).setDepth(28)));
+        nozzles.forEach((x) => {
+            const spr = this.fx(s.add.sprite(x, b.y - b.h / 2 + 8, "fx-charge").setScale(0.28).setTint(GREEN).setDepth(28));
+            spr.play({ key: "fx-charge-anim", repeat: -1 });
+        });
         const t = s.time.addEvent({
             delay: 260, loop: true, callback: this.safe(() => {
                 const x = Phaser.Utils.Array.GetRandom(nozzles);
@@ -1403,10 +1505,15 @@ export default class AdaFight {
         };
         c.rows.forEach((r) => trace(r.x0, r.y, r.x1, r.y));
         c.vias.forEach((v) => trace(v.x, v.y0, v.x, v.y1));
-        g.fillStyle(0xff7a8a, 1);
+        // Ilhas das pontes em hexágono: os mesmos dos HEXÁGONOS RECURSIVOS.
+        const hex = (x, y) => {
+            const pts = [];
+            for (let i = 0; i < 6; i += 1) pts.push(new Phaser.Math.Vector2(x + Math.cos((i / 6) * Math.PI * 2) * 7, y + Math.sin((i / 6) * Math.PI * 2) * 7));
+            g.fillStyle(0x2a0710, 1).fillPoints(pts, true).lineStyle(2, 0xff7a8a, 1).strokePoints(pts, true);
+        };
         c.vias.forEach((v) => {
-            g.fillCircle(v.x, v.y0, 5);
-            g.fillCircle(v.x, v.y1, 5);
+            hex(v.x, v.y0);
+            hex(v.x, v.y1);
         });
         g.lineStyle(2, 0x9aa0b4, 0.9).strokeCircle(c.pos.x, c.pos.y, 9);
         const pad = this.fx(s.add.circle(c.exit.x, c.exit.y, 13, GREEN, 0.35).setStrokeStyle(2, GREEN, 1).setDepth(26));

@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import Effects from "../ui/Effects";
 import Sfx from "../ui/Sfx";
+import { MovementTracker, sectorRect, planOverwrite, planFragments } from "../utils/adaPatterns";
 import idleUrl from "../assets/sprites/boss/ada/idle.png";
 import castUrl from "../assets/sprites/boss/ada/cast.png";
 import ultimateUrl from "../assets/sprites/boss/ada/ultimate.png";
@@ -37,8 +38,25 @@ import defeatUrl from "../assets/sprites/boss/ada/defeat.png";
 //                PARADAS no rastro; cada uma, pouco depois, mira e dispara.
 //   PILARES    — anéis de pilares de energia sobem do chão em volta dela, cada
 //                anel com UMA brecha que gira; junto, flores lentas de balas.
+//   SOBRESCRITA — uma grade cobre a arena e a ADA reescreve linhas e colunas
+//                numa ORDEM que ela mostra de uma vez (1, 2, 3...): ler a ordem
+//                é achar a rota. Começa pelo pedaço onde a Artemis mais fica.
 //   LAÇO       — (fúria) quatro braços de espiral que giram e, no meio, mudam
 //                de sentido; leques mirados de tempos em tempos.
+//
+// A FÚRIA evolui as rotinas em vez de só acelerar (cada uma ganha uma regra):
+//   JULGAMENTO + FRAGMENTAÇÃO — depois dos raios, a arena se parte em setores
+//                e dois são APAGADOS por um instante (um deles, o preferido).
+//   HEXÁGONOS + HISTÓRICO — um hexágono ECO refaz o caminho da Artemis com
+//                1,5 s de atraso (o trecho que ele vai percorrer aparece antes).
+//   FOICE + REFERENCIAL — as balas paradas giram em volta da ADA antes de
+//                mirar: o "lado seguro" muda de lugar.
+//   SOBRESCRITA — mais alvos, mais rápido. PILARES — os anéis voltam.
+//
+// A ADA OBSERVA a Artemis (utils/adaPatterns: MovementTracker): o setor onde
+// ela mais fica entra na mira da sobrescrita e da fragmentação, sempre com uma
+// varredura vermelha sobre o setor antes (nunca de surpresa). O resumo vai para
+// a fase 2 (movementProfile), que usa o lado preferido.
 //
 // Se registra como inimigo (registerEnemy) por um colisor nos pés dela: a
 // Artemis não atravessa, o [F] da sala chega em takeMeleeHit e o update vem do
@@ -55,8 +73,8 @@ const RECALIB_TINT = 0x8fd8ff;
 const TIRED_TINT = 0x9a9aaa;
 
 const STAMINA_MAX = 100;
-const TIRE_PER_SPELL = 14;           // só sobrevivendo: ~7 rotinas
-const TIRE_PER_HIT = 12;             // cada [F] na recalibragem
+const TIRE_PER_SPELL = 20;           // só sobrevivendo: 5 rotinas (fúria a partir da 3ª)
+const TIRE_PER_HIT = 16;             // cada [F] na recalibragem
 const HIT_COOLDOWN_MS = 350;
 const RAGE_AT = 50;
 const TIRED_MS = 6500;               // janela do [R]
@@ -73,16 +91,45 @@ const WAVE_SPEED = 300;
 const WAVE_HALF_W = 44;
 const WAVE_HALF_T = 14;
 
-const SPELLS = ["julgamento", "hexagonos", "foice", "pilares"];
+const SPELLS = ["julgamento", "hexagonos", "sobrescrita", "foice", "pilares"];
 const SPELL_NAMES = {
     julgamento: "JULGAMENTO",
     hexagonos: "HEXÁGONOS RECURSIVOS",
+    sobrescrita: "SOBRESCRITA",
     foice: "FOICE DE ENERGIA",
     pilares: "PILARES DO NÚCLEO",
     laco: "LAÇO INFINITO"
 };
-const SPELL_MS = { julgamento: 3800, hexagonos: 4600, foice: 4400, pilares: 4200, laco: 5600 };
-const BIG = new Set(["julgamento", "pilares", "laco"]);
+// Duração de cada rotina; na fúria, as que ganham uma etapa duram mais.
+const SPELL_MS = { julgamento: 3800, hexagonos: 4600, sobrescrita: 4700, foice: 4400, pilares: 4200, laco: 5600 };
+const RAGE_SPELL_MS = { julgamento: 4900, sobrescrita: 5100, foice: 5400 };
+const BIG = new Set(["julgamento", "pilares", "laco", "sobrescrita"]);
+
+// Leitura do movimento (MovementTracker): grade de setores e cadência.
+const TRACK = { cols: 3, rows: 2, everyMs: 250, minShare: 0.4 };
+const TRAIL_MS = 3000;               // quanto do caminho da Artemis fica guardado
+
+// SOBRESCRITA: grade, tempo do aviso até o 1º alvo, intervalo e duração.
+const GRID = { cols: 5, rows: 3 };
+const OVERWRITE_LEAD_MS = 1300;
+const OVERWRITE_STEP_MS = 650;
+const OVERWRITE_STEP_RAGE_MS = 560;
+const OVERWRITE_ACTIVE_MS = 520;
+
+// FRAGMENTAÇÃO (fúria do julgamento): aviso e tempo apagado.
+const FRAGMENT_AT_MS = 2250;
+const FRAGMENT_WARN_MS = 1100;
+const FRAGMENT_ACTIVE_MS = 1300;
+
+// ECO (fúria dos hexágonos): atraso em relação ao caminho dela.
+const ECHO_DELAY_MS = 1500;
+const ECHO_HIT_R = 22;
+
+// REFERENCIAL (fúria da foice): quanto o campo de balas gira, e em quanto tempo.
+const ROTATE_AT_MS = 1250;
+const ROTATE_WARN_MS = 450;
+const ROTATE_MS = 900;
+const ROTATE_DEG = 35;
 
 const HUD = { x: 640, y: 22, w: 300, h: 8 };
 const BANNER = { x: 1244, y: 124 };
@@ -134,6 +181,10 @@ export default class AdaBoss {
         this.waves = [];        // meias-luas da foice
         this.frozen = [];       // balas paradas da foice, esperando a hora de mirar
         this.tick = null;       // quadro a quadro da rotina (hexágonos, laço)
+        this.tracker = new MovementTracker(scene.bounds, { cols: TRACK.cols, rows: TRACK.rows });
+        this.nextSample = 0;
+        this.trail = [];        // caminho recente dos pés da Artemis (eco)
+        this.volleyId = 0;
 
         AdaBoss.createAnimations(scene);
         this.createTextures();
@@ -177,6 +228,7 @@ export default class AdaBoss {
         }
         if (this.disabled) return;
         const now = s.time.now;
+        this.observe(now);
         this.updateHazards(now);
         this.updateWaves(now);
         this.updateFrozen(now);
@@ -239,7 +291,7 @@ export default class AdaBoss {
         Effects.play(this.scene, "fx-charge", this.view.x, this.view.y - 20, { scale: 0.8, depth: 831 }).setTint(RED);
         Sfx.play(this.scene, "hack", 0.45);
         this.later(big ? ULT_HAND_MS : CAST_HAND_MS, () => this[kind]());
-        this.later(SPELL_MS[kind], () => this.afterSpell());
+        this.later(this.enraged ? RAGE_SPELL_MS[kind] ?? SPELL_MS[kind] : SPELL_MS[kind], () => this.afterSpell());
     }
 
     afterSpell() {
@@ -301,11 +353,59 @@ export default class AdaBoss {
 
     // JULGAMENTO: anéis se fecham no chão onde a Artemis está; raio; dois anéis
     // de balas saem do impacto, defasados.
+    // Na fúria, o último raio mira onde ela VAI estar e, em vez de um quarto
+    // raio, a arena se FRAGMENTA (fragmentation).
     julgamento() {
-        const strikes = this.enraged ? 4 : 3;
+        const strikes = 3;
         for (let k = 0; k < strikes; k += 1) {
             this.later(k * 760, () => this.judgement(this.enraged && k === strikes - 1));
         }
+        if (this.enraged) this.later(FRAGMENT_AT_MS, () => this.fragmentation());
+    }
+
+    // FRAGMENTAÇÃO: a arena se parte em setores (linhas tracejadas) e dois são
+    // apagados por um instante; um deles é o preferido da Artemis, quando ela
+    // tem um. Todo setor apagado tem vizinho de pé (utils/adaPatterns).
+    fragmentation() {
+        const s = this.scene;
+        const b = s.bounds;
+        const fav = this.favoredSector();
+        if (fav) this.scanSector(fav.index);
+        const gone = planFragments({ cols: TRACK.cols, rows: TRACK.rows, count: 2, favored: fav });
+        const cuts = this.keep(s.add.graphics().setDepth(-2));
+        cuts.lineStyle(2, RED, 0.6);
+        for (let c = 1; c < TRACK.cols; c += 1) cuts.lineBetween(b.x + (c * b.w) / TRACK.cols, b.y, b.x + (c * b.w) / TRACK.cols, b.y + b.h);
+        for (let r = 1; r < TRACK.rows; r += 1) cuts.lineBetween(b.x, b.y + (r * b.h) / TRACK.rows, b.x + b.w, b.y + (r * b.h) / TRACK.rows);
+        Sfx.play(s, "hack", 0.5);
+        gone.forEach((index) => {
+            const r = sectorRect(index, b, TRACK.cols, TRACK.rows);
+            const tele = this.keep(s.add.graphics().setDepth(-2));
+            tele.fillStyle(RED, 0.1).fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+            this.dashRect(tele, r, RED, 0.8);
+            const tag = this.keep(s.add.text((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, "setor = null", {
+                fontFamily: "VCR", fontSize: "16px", color: "#ffd6de", backgroundColor: "#2a0710", padding: { x: 6, y: 3 }
+            }).setOrigin(0.5).setDepth(905));
+            s.tweens.add({ targets: tele, alpha: 0.45, duration: 140, yoyo: true, repeat: -1 });
+            this.later(FRAGMENT_WARN_MS, () => {
+                s.tweens.killTweensOf(tele);
+                tele.destroy();
+                tag.destroy();
+                // Apagado: um vão escuro com borda acesa, que fere quem está dentro.
+                const hole = this.keep(s.add.graphics().setDepth(-1));
+                hole.fillStyle(0x12020a, 0.82).fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0)
+                    .lineStyle(3, RED, 0.95).strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+                this.overwriteFx(r, 420);
+                for (let k = 0; k < 4; k += 1) {
+                    this.later(k * 110, () => this.fx("fx-explosion", Phaser.Math.Between(r.x0 + 30, r.x1 - 30),
+                        Phaser.Math.Between(r.y0 + 30, r.y1 - 30), { scale: 1.6, depth: 832 }));
+                }
+                this.hazardRect(r, 0, FRAGMENT_ACTIVE_MS);
+                s.tweens.add({ targets: hole, alpha: 0, delay: FRAGMENT_ACTIVE_MS - 250, duration: 250 });
+                s.cameras.main.shake(140, 0.004);
+                Sfx.play(s, "bump", 0.7);
+            });
+        });
+        this.later(FRAGMENT_WARN_MS + FRAGMENT_ACTIVE_MS, () => cuts.destroy());
     }
 
     judgement(predict) {
@@ -344,11 +444,19 @@ export default class AdaBoss {
         const s = this.scene;
         const n = this.enraged ? 8 : 6;
         const every = this.enraged ? 190 : 230;
-        const hexes = Array.from({ length: n }, (_, k) => ({ a: (k / n) * Math.PI * 2, g: this.keep(s.add.graphics().setDepth(831)) }));
+        const hexes = Array.from({ length: n }, (_, k) => ({ a: (k / n) * Math.PI * 2, spr: this.loopFx("fx-portal", 0.42, RED) }));
         const start = s.time.now;
         let nextShot = start + 600;
         Sfx.play(s, "laser", 0.4);
+        // Fúria: um hexágono ECO refaz o caminho da Artemis com atraso. O trecho
+        // que ele ainda vai percorrer aparece como linha fina: é o aviso.
+        const echo = this.enraged ? {
+            spr: this.loopFx("fx-portal", 0.45, 0xb48cff),
+            path: this.keep(s.add.graphics().setDepth(-2)),
+            nextRing: start + 1400
+        } : null;
         this.tick = (now) => {
+            if (echo && now - start > 900) this.updateEcho(echo, now);
             const t = Math.min(1, (now - start) / 700);
             const r = 40 + t * 85;
             const cx = this.view.x;
@@ -358,7 +466,7 @@ export default class AdaBoss {
                 const a = h.a + spin;
                 h.x = cx + Math.cos(a) * r;
                 h.y = cy + Math.sin(a) * r * 0.75;
-                this.drawHex(h.g, h.x, h.y, 15);
+                h.spr.setPosition(h.x, h.y);
                 h.out = a + (k % 2 ? 0.55 : -0.55);
             });
             if (now >= nextShot) {
@@ -369,12 +477,100 @@ export default class AdaBoss {
         this.later(3500, () => {
             this.tick = null;
             hexes.forEach((h, i) => this.later(i * 60, () => {
-                h.g.destroy();
+                h.spr.destroy();
                 this.fx("fx-explosion", h.x, h.y, { scale: 1.1 });
                 for (let k = 0; k < 6; k += 1) this.shoot(h.x, h.y, (k / 6) * Math.PI * 2 + i, 85, "ada-orb");
                 Sfx.play(s, "gun", 0.2);
             }));
         });
+    }
+
+    // SOBRESCRITA: a grade cobre a arena; os alvos (linha ou coluna) aparecem
+    // TODOS de uma vez, numerados e com o "código" que ela vai escrever, e
+    // disparam na ordem. Quem lê a ordem acha a rota. O primeiro alvo passa
+    // pelo setor onde a Artemis mais fica (com a varredura antes).
+    sobrescrita() {
+        const s = this.scene;
+        const b = s.bounds;
+        const cellW = b.w / GRID.cols;
+        const cellH = b.h / GRID.rows;
+        const fav = this.favoredSector();
+        let favored = null;
+        if (fav) {
+            const r = sectorRect(fav.index, b, TRACK.cols, TRACK.rows);
+            favored = {
+                col: Math.min(GRID.cols - 1, Math.floor(((r.x0 + r.x1) / 2 - b.x) / cellW)),
+                row: Math.min(GRID.rows - 1, Math.floor(((r.y0 + r.y1) / 2 - b.y) / cellH))
+            };
+            this.scanSector(fav.index);
+        }
+        const seq = planOverwrite({ rows: GRID.rows, cols: GRID.cols, count: this.enraged ? 5 : 4, favored });
+        const step = this.enraged ? OVERWRITE_STEP_RAGE_MS : OVERWRITE_STEP_MS;
+        const lead = OVERWRITE_LEAD_MS + (fav ? 300 : 0);
+
+        // A grade, fraca, para dar referência.
+        const grid = this.keep(s.add.graphics().setDepth(-3));
+        grid.lineStyle(1, RED, 0.22);
+        for (let c = 1; c < GRID.cols; c += 1) grid.lineBetween(b.x + c * cellW, b.y, b.x + c * cellW, b.y + b.h);
+        for (let r = 1; r < GRID.rows; r += 1) grid.lineBetween(b.x, b.y + r * cellH, b.x + b.w, b.y + r * cellH);
+
+        seq.forEach((t, i) => {
+            const r = t.kind === "col"
+                ? { x0: b.x + t.index * cellW, y0: b.y, x1: b.x + (t.index + 1) * cellW, y1: b.y + b.h }
+                : { x0: b.x, y0: b.y + t.index * cellH, x1: b.x + b.w, y1: b.y + (t.index + 1) * cellH };
+            const tele = this.keep(s.add.graphics().setDepth(-2));
+            tele.fillStyle(RED, 0.07).fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+            this.dashRect(tele, r, RED, 0.55);
+            // Etiqueta: a ordem e o que ela vai escrever ali.
+            const tag = `${i + 1} :: ${t.kind === "col" ? "coluna" : "linha"}[${t.index}] = 0`;
+            // Coluna um pouco mais abaixo: não cai em cima da etiqueta da linha 0.
+            const label = this.keep(s.add.text(r.x0 + 10, r.y0 + (t.kind === "col" ? 44 : 8), tag, {
+                fontFamily: "VCR", fontSize: "15px", color: "#ffd6de", backgroundColor: "#2a0710", padding: { x: 5, y: 2 }
+            }).setDepth(905));
+            const at = lead + i * step;
+            // Último aviso: a faixa acende um pouco antes de valer.
+            this.later(Math.max(0, at - 380), () => {
+                tele.fillStyle(RED, 0.16).fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+                label.setColor("#ffffff");
+            });
+            this.later(at, () => {
+                tele.destroy();
+                label.destroy();
+                this.overwriteFx(r, OVERWRITE_ACTIVE_MS);
+                this.hazardRect(r, 0, OVERWRITE_ACTIVE_MS);
+                Sfx.play(s, "bump", 0.45, { detune: -200 * i });
+                s.cameras.main.shake(80, 0.002);
+            });
+        });
+    }
+
+    // Posição do caminho dela `ms` atrás (amostra mais próxima).
+    trailAt(t) {
+        let best = this.trail[0];
+        for (let i = 0; i < this.trail.length; i += 1) {
+            if (this.trail[i].t > t) break;
+            best = this.trail[i];
+        }
+        return best;
+    }
+
+    updateEcho(echo, now) {
+        const s = this.scene;
+        const pos = this.trailAt(now - ECHO_DELAY_MS);
+        if (!pos) return;
+        // O que vem pela frente (o caminho dela de 1,5 s atrás até agora).
+        echo.path.clear().lineStyle(2, 0xb48cff, 0.45);
+        const ahead = this.trail.filter((p) => p.t >= now - ECHO_DELAY_MS && p.t <= now - ECHO_DELAY_MS + 900);
+        ahead.forEach((p, i) => { if (i) echo.path.lineBetween(ahead[i - 1].x, ahead[i - 1].y, p.x, p.y); });
+        echo.x = pos.x;
+        echo.y = pos.y;
+        echo.spr.setPosition(pos.x, pos.y - 10);
+        const p = s.player;
+        if (Phaser.Math.Distance.Between(p.sprite.x, p.feetY, pos.x, pos.y) <= ECHO_HIT_R) s.damagePlayer(3);
+        if (now >= echo.nextRing) {
+            echo.nextRing = now + 800;
+            for (let k = 0; k < 6; k += 1) this.shoot(pos.x, pos.y - 10, (k / 6) * Math.PI * 2 + now / 500, 80, "ada-orb");
+        }
     }
 
     // FOICE: meias-luas na mira deixam balas paradas; cada uma mira depois.
@@ -386,14 +582,17 @@ export default class AdaBoss {
     volley() {
         const s = this.scene;
         const n = this.enraged ? 5 : 3;
+        this.volleyId += 1;
+        const vid = this.volleyId;
+        if (this.enraged) this.later(ROTATE_AT_MS, () => this.rotateVolley(vid));
         const aim = Phaser.Math.Angle.Between(this.view.x, this.view.y, s.player.sprite.x, s.player.sprite.y);
         Sfx.play(s, "laser", 0.6);
         this.fx("fx-impact", this.view.x + Math.cos(aim) * 40, this.view.y + Math.sin(aim) * 40, { scale: 1.3, angle: Phaser.Math.RadToDeg(aim) + 90 });
         for (let k = 0; k < n; k += 1) {
             const angle = aim + Phaser.Math.DegToRad((k - (n - 1) / 2) * 22);
-            const sprite = this.keep(s.add.image(this.view.x, this.view.y, "ada-wave").setRotation(angle)
-                .setBlendMode(Phaser.BlendModes.ADD).setDepth(832));
-            this.waves.push({ sprite, x: this.view.x, y: this.view.y, angle, last: s.time.now, dropAt: s.time.now + 160 });
+            const sprite = this.loopFx("fx-impact", 1.45, RED).setPosition(this.view.x, this.view.y)
+                .setAngle(Phaser.Math.RadToDeg(angle) + 90).setBlendMode(Phaser.BlendModes.ADD).setDepth(832);
+            this.waves.push({ sprite, x: this.view.x, y: this.view.y, angle, last: s.time.now, dropAt: s.time.now + 160, vid });
         }
     }
 
@@ -486,15 +685,114 @@ export default class AdaBoss {
         this.hazards.push({ x, y, r, from: now + fromMs, until: now + fromMs + activeMs });
     }
 
+    // Zona retangular (faixa da sobrescrita, setor apagado). Vale nos pés dela.
+    hazardRect(rect, fromMs, activeMs) {
+        const now = this.scene.time.now;
+        this.hazards.push({ rect, from: now + fromMs, until: now + fromMs + activeMs });
+    }
+
     updateHazards(now) {
         if (!this.hazards.length) return;
         const p = this.scene.player;
+        const px = p.sprite.x;
+        const py = p.feetY;
         this.hazards = this.hazards.filter((h) => now <= h.until);
         this.hazards.forEach((h) => {
-            if (now >= h.from && Phaser.Math.Distance.Between(p.sprite.x, p.feetY, h.x, h.y) <= h.r) {
-                this.scene.damagePlayer(HAZARD_DAMAGE);
-            }
+            if (now < h.from) return;
+            const inside = h.rect
+                ? px >= h.rect.x0 && px <= h.rect.x1 && py >= h.rect.y0 && py <= h.rect.y1
+                : Phaser.Math.Distance.Between(px, py, h.x, h.y) <= h.r;
+            if (inside) this.scene.damagePlayer(HAZARD_DAMAGE);
         });
+    }
+
+    // Observa a Artemis: onde ela fica (só enquanto a ADA ataca ou desliza: ir
+    // bater nela na recalibragem é o que o jogo pede, não conta) e o caminho
+    // recente, para o eco dos hexágonos.
+    observe(now) {
+        const p = this.scene.player;
+        const last = this.trail[this.trail.length - 1];
+        if (!last || now - last.t >= 50) this.trail.push({ t: now, x: p.sprite.x, y: p.feetY });
+        while (this.trail.length && now - this.trail[0].t > TRAIL_MS) this.trail.shift();
+        if (now >= this.nextSample && (this.state === "cast" || this.state === "hover")) {
+            this.nextSample = now + TRACK.everyMs;
+            this.tracker.sample(p.sprite.x, p.feetY, TRACK.everyMs);
+        }
+    }
+
+    // O setor preferido, só se ela fica nele de fato (senão, nada de pressão).
+    favoredSector() {
+        const f = this.tracker.favored();
+        return f && f.share >= TRACK.minShare ? f : null;
+    }
+
+    // Resumo para a fase 2 (a batalha por turnos).
+    movementProfile() {
+        return this.tracker.profile();
+    }
+
+    // O aviso de que a ADA "leu" um costume: o setor pisca e uma linha
+    // vermelha o varre de cima a baixo. Sempre ANTES do golpe que o usa.
+    scanSector(index) {
+        const s = this.scene;
+        const r = sectorRect(index, s.bounds, TRACK.cols, TRACK.rows);
+        const g = this.keep(s.add.graphics().setDepth(-2));
+        const scan = { y: r.y0 };
+        s.tweens.add({
+            targets: scan, y: r.y1, duration: 600, ease: "Sine.easeInOut",
+            onUpdate: () => {
+                g.clear()
+                    .lineStyle(2, RED, 0.5).strokeRect(r.x0 + 4, r.y0 + 4, r.x1 - r.x0 - 8, r.y1 - r.y0 - 8)
+                    .fillStyle(RED, 0.08).fillRect(r.x0, r.y0, r.x1 - r.x0, scan.y - r.y0)
+                    .lineStyle(3, 0xffd6de, 0.9).lineBetween(r.x0, scan.y, r.x1, scan.y);
+            },
+            onComplete: () => s.tweens.add({ targets: g, alpha: 0, duration: 300 })
+        });
+        Sfx.play(s, "select", 0.3, { detune: -800 });
+    }
+
+    // Retângulo tracejado (aviso de região), desenhado num Graphics.
+    dashRect(g, r, color, alpha) {
+        g.lineStyle(2, color, alpha);
+        const dash = (x1, y1, x2, y2) => {
+            const len = Math.hypot(x2 - x1, y2 - y1);
+            for (let d = 0; d < len; d += 16) {
+                const a = d / len;
+                const b = Math.min(1, (d + 9) / len);
+                g.lineBetween(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a, x1 + (x2 - x1) * b, y1 + (y2 - y1) * b);
+            }
+        };
+        dash(r.x0, r.y0, r.x1, r.y0);
+        dash(r.x1, r.y0, r.x1, r.y1);
+        dash(r.x1, r.y1, r.x0, r.y1);
+        dash(r.x0, r.y1, r.x0, r.y0);
+    }
+
+    // Região sendo "reescrita": o relâmpago do pack esticado na faixa inteira
+    // (deitado nas linhas), repetindo pelo tempo ativo, e faíscas do pack. Um
+    // preenchimento fraco por baixo deixa a área exata legível.
+    overwriteFx(r, ms) {
+        const s = this.scene;
+        const w = r.x1 - r.x0;
+        const h = r.y1 - r.y0;
+        const bolt = this.fx("fx-lightning", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, { depth: 832 });
+        if (h >= w) bolt.setScale(w / 128, (h + 24) / 128);
+        else bolt.setAngle(90).setScale(h / 128, (w + 24) / 128);
+        bolt.play({ key: "fx-lightning-anim", repeat: Math.max(0, Math.ceil(ms / Effects.durationMs("fx-lightning")) - 1) });
+        const g = this.keep(s.add.graphics().setDepth(-1));
+        g.fillStyle(RED, 0.22).fillRect(r.x0, r.y0, w, h);
+        s.tweens.add({ targets: g, alpha: 0, delay: ms * 0.6, duration: ms * 0.4, onComplete: () => g.destroy() });
+        for (let k = 0; k < 3; k += 1) {
+            this.fx("fx-spark", Phaser.Math.Between(r.x0, r.x1), Phaser.Math.Between(r.y0, r.y1), { scale: 0.5, depth: 832 });
+        }
+    }
+
+    // Efeito do pack em LAÇO (emissores e golpes que duram): some com a rotina.
+    loopFx(key, scale, tint) {
+        const spr = this.keep(this.scene.add.sprite(0, 0, key).setScale(scale).setDepth(831));
+        spr.play({ key: `${key}-anim`, repeat: -1 });
+        if (tint !== undefined) spr.setTint(tint);
+        return spr;
     }
 
     updateWaves(now) {
@@ -514,7 +812,9 @@ export default class AdaBoss {
                 const bullet = this.shoot(w.x, w.y, w.angle, 0, "ada-rice");
                 if (bullet) {
                     bullet.setTint(0xffd6de);
-                    this.frozen.push({ bullet, at: now + 950 });
+                    // Na fúria, as da primeira parte da leva esperam o giro.
+                    const hold = this.enraged && !w.rotated;
+                    this.frozen.push({ bullet, at: hold ? Infinity : now + 950, vid: w.vid });
                 }
             }
             const dx = p.sprite.x - w.x;
@@ -528,6 +828,53 @@ export default class AdaBoss {
                 return false;
             }
             return true;
+        });
+    }
+
+    // REFERENCIAL (fúria da foice): o campo de balas paradas da leva gira em
+    // volta da ADA antes de mirar. Avisa com um arco e as balas piscando, gira
+    // devagar e só então solta, na ordem.
+    rotateVolley(vid) {
+        const s = this.scene;
+        this.waves.forEach((w) => { if (w.vid === vid) w.rotated = true; });
+        const group = this.frozen.filter((f) => f.vid === vid && f.at === Infinity && f.bullet.active);
+        if (!group.length) return;
+        const cx = this.view.x;
+        const cy = this.view.y;
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const total = Phaser.Math.DegToRad(ROTATE_DEG) * dir;
+        group.forEach((f) => {
+            f.r = Phaser.Math.Distance.Between(cx, cy, f.bullet.x, f.bullet.y);
+            f.a0 = Phaser.Math.Angle.Between(cx, cy, f.bullet.x, f.bullet.y);
+            f.bullet.setTint(0xffffff);
+        });
+        // Aviso: um arco com seta mostrando o sentido do giro.
+        const arc = this.keep(s.add.graphics().setDepth(832));
+        const ref = group[Math.floor(group.length / 2)];
+        const rr = Math.min(ref.r, 220);
+        arc.lineStyle(3, 0xffd6de, 0.85).beginPath()
+            .arc(cx, cy, rr, ref.a0, ref.a0 + total, dir < 0).strokePath();
+        const tip = { x: cx + Math.cos(ref.a0 + total) * rr, y: cy + Math.sin(ref.a0 + total) * rr };
+        arc.fillStyle(0xffd6de, 1).fillCircle(tip.x, tip.y, 6);
+        Sfx.play(s, "select", 0.4, { detune: 300 });
+        const spin = { t: 0 };
+        this.later(ROTATE_WARN_MS, () => {
+            s.tweens.add({
+                targets: spin, t: 1, duration: ROTATE_MS, ease: "Sine.easeInOut",
+                onUpdate: () => group.forEach((f) => {
+                    if (!f.bullet.active) return;
+                    const a = f.a0 + total * spin.t;
+                    f.bullet.body.reset(cx + Math.cos(a) * f.r, cy + Math.sin(a) * f.r);
+                }),
+                onComplete: () => {
+                    arc.destroy();
+                    const now = s.time.now;
+                    group.forEach((f, i) => {
+                        f.bullet.setTint(0xffd6de);
+                        f.at = now + 120 + i * 35;
+                    });
+                }
+            });
         });
     }
 
@@ -553,16 +900,6 @@ export default class AdaBoss {
             x: Phaser.Math.Clamp(s.player.sprite.x + body.velocity.x * (ms / 1000), b.x + 20, b.x + b.w - 20),
             y: Phaser.Math.Clamp(s.player.feetY + body.velocity.y * (ms / 1000), b.y + 20, b.y + b.h - 20)
         };
-    }
-
-    drawHex(g, x, y, r) {
-        const pts = [];
-        for (let i = 0; i < 6; i += 1) {
-            const a = (i / 6) * Math.PI * 2;
-            pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * r, y + Math.sin(a) * r));
-        }
-        g.clear().fillStyle(RED, 0.2).fillPoints(pts, true).lineStyle(2, RED, 1).strokePoints(pts, true)
-            .fillStyle(0xffffff, 0.9).fillCircle(x, y, 2.5);
     }
 
     // Efeito do pack tingido de vermelho.
@@ -672,7 +1009,12 @@ export default class AdaBoss {
         this.field = [];
         this.hazards = [];
         this.waves = [];
-        // As balas paradas da foice continuam esperando a hora delas.
+        // As balas paradas da foice continuam esperando a hora delas; as que
+        // esperavam um giro que não vai mais acontecer são soltas agora.
+        const now = this.scene.time.now;
+        this.frozen.forEach((f, i) => {
+            if (f.at === Infinity) f.at = now + 200 + i * 35;
+        });
     }
 
     clearField() {
@@ -741,7 +1083,8 @@ export default class AdaBoss {
     }
 
     // Balas no estilo Touhou: orbe vermelho de miolo branco e o "arroz"
-    // alongado (aponta para +x; é girado na direção do voo). A meia-lua da foice.
+    // alongado (aponta para +x; é girado na direção do voo). O resto dos golpes
+    // usa os efeitos do pack (ui/Effects).
     createTextures() {
         const s = this.scene;
         if (!s.textures.exists("ada-orb")) {
@@ -757,22 +1100,6 @@ export default class AdaBoss {
             g.fillStyle(RED, 1).fillEllipse(9, 5, 18, 9);
             g.fillStyle(0xffd6de, 1).fillEllipse(10, 5, 10, 4);
             g.generateTexture("ada-rice", 18, 10);
-            g.destroy();
-        }
-        if (!s.textures.exists("ada-wave")) {
-            const W = 48;
-            const H = WAVE_HALF_W * 2 + 8;
-            const g = s.add.graphics();
-            const arc = (width, color, alpha) => {
-                g.lineStyle(width, color, alpha);
-                g.beginPath();
-                g.arc(W / 2 - 52 + 12, H / 2, 52, -1.05, 1.05);
-                g.strokePath();
-            };
-            arc(14, RED, 0.35);
-            arc(8, 0xff7a8a, 0.85);
-            arc(3, 0xffffff, 1);
-            g.generateTexture("ada-wave", W, H);
             g.destroy();
         }
     }
