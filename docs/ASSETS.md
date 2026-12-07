@@ -420,3 +420,10 @@ cubo, feita para o projeto. Entra no jogo **sem reencode** (é o arquivo origina
 `menu_artemis_poster.jpg` é o primeiro quadro, mostrado enquanto o vídeo carrega. Existe uma
 versão sem o cubo, `client/assets/video/site_artemis.webm` (também original, + `site_artemis_poster.jpg`),
 que é a do topo da página inicial do site: lá o cubo não tem função.
+
+**Autora: Susane Ramos** (Game Animation, Motion Design e Graphic Design;
+susane.ramos.profissional@gmail.com), que fez as duas versões para o projeto. O crédito aparece
+em destaque no site (seção CRÉDITOS da página inicial, janela EQUIPE e rodapé) e no jogo (aba
+CRÉDITOS das opções), com o cartão que ela enviou: `client/assets/images/creditos/susane_ramos.jpg`
+(original, usado no site) e `susane_ramos_jogo.png` (reduzido para 400x213, o tamanho exato em que
+aparece no canvas, para não borrar com o `pixelArt`). Trocou o cartão, gere os dois.

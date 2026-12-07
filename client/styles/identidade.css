@@ -439,6 +439,152 @@ html .meteor::after {
     background: #ffffff;
 }
 
+/* --- Créditos: a artista da animação do menu ------------------------------ */
+/* Módulo em destaque logo depois do painel SOBRE/PERSONAGENS/GAMEPLAY, com o
+   cartão dela como ela enviou (borda ciano, cantos rosa, sombra dura). O mesmo
+   cartão aparece menor na janela EQUIPE. Layout próprio aqui porque as
+   classes são só desta seção. */
+html .credits-section {
+    width: min(1440px, 100%);
+    margin: -60px auto 0;
+    padding: 0 48px 110px;
+}
+
+html .credits-panel {
+    border: 3px solid var(--id-cyan);
+    background: var(--id-body);
+    box-shadow: var(--id-inner-on), 9px 9px 0 rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 111, 181, 0.35);
+}
+
+html .credits-body {
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+    align-items: center;
+    gap: 44px;
+    padding: 34px;
+    background:
+        linear-gradient(rgba(247, 247, 247, 0.03) 50%, transparent 50%),
+        var(--id-screen);
+    background-size: 100% 8px;
+}
+
+html .credits-card {
+    position: relative;
+    display: block;
+    border: 3px solid var(--id-cyan);
+    box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.65);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+/* Cantos rosa, como o LED dos blocos. */
+html .credits-card::before,
+html .credits-card::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: var(--id-pink);
+}
+
+html .credits-card::before {
+    top: -7px;
+    left: -7px;
+}
+
+html .credits-card::after {
+    right: -7px;
+    bottom: -7px;
+}
+
+html .credits-card:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 13px 14px 0 rgba(0, 0, 0, 0.5);
+}
+
+html .credits-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    image-rendering: auto;
+}
+
+html .credits-kicker {
+    margin: 0 0 6px;
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: var(--id-cyan);
+}
+
+html .credits-text h2 {
+    margin: 0 0 8px;
+    font-size: 40px;
+    color: #ffffff;
+    text-shadow: 3px 3px 0 var(--id-purple);
+}
+
+html .credits-role {
+    margin: 0 0 18px;
+    color: var(--id-lilac);
+}
+
+html .credits-desc {
+    margin: 0 0 22px;
+    line-height: 1.5;
+    color: var(--id-dim);
+}
+
+html .credits-mail {
+    display: inline-block;
+    padding: 10px 14px;
+    border: 2px solid var(--id-grey);
+    background: var(--id-plate);
+    color: var(--id-cyan);
+    text-decoration: none;
+    word-break: break-all;
+    box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.55);
+}
+
+html .credits-mail:hover {
+    border-color: var(--id-cyan);
+}
+
+/* A janela EQUIPE cresceu com o cartão: rola em telas baixas. */
+html .modal-content {
+    max-height: 92vh;
+    overflow-y: auto;
+}
+
+html .footer-credit a {
+    color: var(--id-cyan);
+}
+
+html .team-artist {
+    width: 360px;
+    margin: 34px auto 0;
+    text-align: center;
+}
+
+html .team-artist .credits-kicker {
+    margin-bottom: 14px;
+}
+
+@media (max-width: 860px) {
+    html .credits-section {
+        margin-top: -40px;
+        padding: 0 18px 80px;
+    }
+
+    html .credits-body {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        padding: 22px;
+    }
+
+    html .team-artist {
+        width: min(360px, 100%);
+    }
+}
+
 @keyframes idLed {
     0%,
     100% {

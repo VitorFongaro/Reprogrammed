@@ -10,10 +10,13 @@ import {
 import { HUD_SIZES, getHudSize, setHudSize } from "../state/hud";
 import keyboardLetters from "../assets/icons/keys/keyboard-letters.png";
 import keyboardExtras from "../assets/icons/keys/keyboard-extras.png";
+// Cartão da artista da animação do menu, reduzido para 400x213 (1:1 na tela;
+// o original, para o site, é o susane_ramos.jpg).
+import creditSusane from "../assets/images/creditos/susane_ramos_jogo.png";
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-const TABS = ["Tela", "Controles", "Áudio", "Legenda"];
+const TABS = ["Tela", "Controles", "Áudio", "Legenda", "Créditos"];
 
 // Sheet "Keyboard Letters and Symbols": grid 8 colunas x 14 linhas de 16x16px.
 // Linhas 0-6 = glifo branco, linhas 7-13 repetem em azul-claro (não usadas aqui).
@@ -53,6 +56,7 @@ export default class OptionsScene extends Phaser.Scene {
     preload() {
         this.load.spritesheet("key-letters", keyboardLetters, { frameWidth: 16, frameHeight: 16 });
         this.load.spritesheet("key-extras", keyboardExtras, { frameWidth: 32, frameHeight: 16 });
+        this.load.image("credit-susane", creditSusane);
         // Carrega os SFX para tocar uma amostra ao mexer no slider de efeitos.
         Sfx.preload(this);
     }
@@ -181,8 +185,9 @@ export default class OptionsScene extends Phaser.Scene {
     }
 
     drawTabs() {
-        const startX = 280;
-        const spacing = 190;
+        // Cinco abas centradas no painel (largura 164, passo 180).
+        const startX = WIDTH / 2 - 180 * (TABS.length - 1) / 2;
+        const spacing = 180;
 
         TABS.forEach((tabName, index) => {
             const button = this.add.container(startX + spacing * index, 138);
@@ -254,7 +259,53 @@ export default class OptionsScene extends Phaser.Scene {
 
         if (this.activeTab === "Legenda") {
             this.renderSubtitleTab();
+            return;
         }
+
+        if (this.activeTab === "Créditos") {
+            this.renderCreditsTab();
+        }
+    }
+
+    // CRÉDITOS: em destaque, a artista da animação da Artemis que abre o jogo
+    // (o cartão dela, como ela enviou), e embaixo a autoria do jogo. O cartão
+    // vem no tamanho exato da tela para não borrar com o pixelArt.
+    renderCreditsTab() {
+        const c = this.panelContent;
+        const cardX = -170;
+        const cardY = -12;
+
+        // Moldura de módulo: sombra dura deslocada, borda ciano e cantos rosa.
+        c.add(this.add.rectangle(cardX + 8, cardY + 8, 416, 229, 0x000000, 0.6));
+        c.add(this.add.rectangle(cardX, cardY, 416, 229, 0x0c0c12, 1).setStrokeStyle(3, 0x4ad6ff, 1));
+        c.add(this.add.image(cardX, cardY, "credit-susane"));
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
+            c.add(this.add.rectangle(cardX + sx * 208, cardY + sy * 114, 8, 8, 0xff6fb5, 1));
+        });
+
+        const col = 70;
+        const text = (y, value, size, color) => c.add(this.add.text(col, y, value, {
+            fontFamily: "VCR",
+            fontSize: `${size}px`,
+            color,
+            wordWrap: { width: 300 }
+        }).setOrigin(0, 0.5));
+
+        text(-118, "ANIMAÇÃO DO MENU", 16, "#4ad6ff");
+        c.add(this.add.rectangle(col, -100, 46, 2, 0x8a63d2, 1).setOrigin(0, 0.5));
+        c.add(this.add.rectangle(col + 50, -100, 10, 2, 0xff6fb5, 1).setOrigin(0, 0.5));
+        text(-70, "SUSANE RAMOS", 30, "#f7f7f7");
+        text(-38, "GAME ANIMATION / MOTION DESIGN", 14, "#b48cff");
+        text(-18, "GRAPHIC DESIGN", 14, "#b48cff");
+        text(30, "A Artemis segurando o cubo na tela inicial, e a mesma animação no site do jogo.", 15, "#c9cede");
+        text(86, "susane.ramos.profissional@gmail.com", 14, "#4ad6ff");
+
+        c.add(this.add.rectangle(0, 128, 720, 2, 0x5b6178, 0.8));
+        c.add(this.add.text(0, 150, "JOGO :: VITOR FONGARO E RYAN RAMOS  -  TCC", {
+            fontFamily: "VCR",
+            fontSize: "15px",
+            color: "#d9d9d9"
+        }).setOrigin(0.5));
     }
 
     // Velocidade e tamanho das falas (DialogueBox), salvos no navegador
