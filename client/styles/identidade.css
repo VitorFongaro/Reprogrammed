@@ -554,10 +554,6 @@ html .modal-content {
     overflow-y: auto;
 }
 
-html .footer-credit a {
-    color: var(--id-cyan);
-}
-
 html .team-artist {
     width: 360px;
     margin: 34px auto 0;

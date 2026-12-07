@@ -423,7 +423,7 @@ que é a do topo da página inicial do site: lá o cubo não tem função.
 
 **Autora: Susane Ramos** (Game Animation, Motion Design e Graphic Design;
 susane.ramos.profissional@gmail.com), que fez as duas versões para o projeto. O crédito aparece
-em destaque no site (seção CRÉDITOS da página inicial, janela EQUIPE e rodapé) e no jogo (aba
+em destaque no site (seção CRÉDITOS da página inicial e janela EQUIPE) e no jogo (aba
 CRÉDITOS das opções e créditos finais do observatório), com o cartão que ela enviou: `client/assets/images/creditos/susane_ramos.jpg`
 (original, usado no site) e `susane_ramos_jogo.png` (reduzido para 400x213, o tamanho exato em que
 aparece no canvas, para não borrar com o `pixelArt`). Trocou o cartão, gere os dois.
