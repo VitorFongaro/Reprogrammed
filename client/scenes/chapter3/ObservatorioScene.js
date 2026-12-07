@@ -4,6 +4,8 @@ import CosmoCompanion from "../../characters/CosmoCompanion";
 import DialogueBox from "../../ui/DialogueBox";
 import Music from "../../ui/Music";
 import { enterScene, save as saveProgress } from "../../state/progress";
+// Cartão da artista da animação do menu, no tamanho da tela (ver OptionsScene).
+import creditSusane from "../../assets/images/creditos/susane_ramos_jogo.png";
 
 // Fim do jogo — o OBSERVATÓRIO no alto da Elysium, logo depois da ADA. Cutscene
 // curta, no papel do saguão (cap. 1) e do elevador (cap. 2): a Artemis vai até a
@@ -65,6 +67,12 @@ const CREDITS = [
     { text: "Ryan Ramos", size: 26, gap: 44 },
     { text: "Trabalho de Conclusão de Curso", size: 16, color: "#9aa0b8", gap: 100 },
 
+    // Em destaque, com o cartão dela: a animação da Artemis que abre o jogo.
+    { text: "ANIMAÇÃO DO MENU", size: 22, color: "#ffb347", gap: 40 },
+    { text: "Susane Ramos", size: 30, color: "#ffffff", gap: 30 },
+    { text: "Game Animation / Motion Design / Graphic Design", size: 16, color: "#b48cff", gap: 26 },
+    { image: "credit-susane", height: 213, gap: 100 },
+
     { text: "ARTE DE TERCEIROS", size: 22, color: "#ffb347", gap: 40 },
     { text: "Post Apoc Shelter e Post Apoc Office - 0-mem0ry", gap: 30 },
     { text: "Sci-Fi Facility - Murphy's Dad", gap: 30 },
@@ -105,6 +113,7 @@ export default class ObservatorioScene extends Phaser.Scene {
         PlayerCharacter.preload(this);
         CosmoCompanion.preload(this);
         Music.preload(this, "menu");
+        this.load.image("credit-susane", creditSusane);
     }
 
     create() {
@@ -366,6 +375,14 @@ export default class ObservatorioScene extends Phaser.Scene {
         const roll = this.add.container(0, HEIGHT + 40);
         let y = 0;
         CREDITS.forEach((line) => {
+            if (line.image) {
+                // Cartão com a moldura dos módulos do menu (borda ciano).
+                roll.add(this.add.rectangle(WIDTH / 2, y + line.height / 2, 416, line.height + 16, 0x0c0c12, 1)
+                    .setStrokeStyle(3, 0x4ad6ff, 1));
+                roll.add(this.add.image(WIDTH / 2, y + line.height / 2, line.image));
+                y += line.height + (line.gap ?? 30);
+                return;
+            }
             roll.add(this.add.text(WIDTH / 2, y, line.text, {
                 fontFamily: "VCR",
                 fontSize: `${line.size ?? 20}px`,
